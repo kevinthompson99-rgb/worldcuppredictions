@@ -23,7 +23,36 @@
       <p id="js-push-error" class="notifications-error" hidden></p>
     </div>
   </div>
+  <p class="notifications-worker" id="js-sw-version">Worker: &hellip;</p>
 </div>
+
+<script>
+(function () {
+  // Ask the controlling service worker which version it is, to spot a stale one.
+  var el = document.getElementById('js-sw-version');
+  function show(text) { if (el) { el.textContent = 'Worker: ' + text; } }
+  if (!('serviceWorker' in navigator)) { show('none'); return; }
+  var done = false;
+  function ask() {
+    var controller = navigator.serviceWorker.controller;
+    if (!controller) { return false; }
+    var channel = new MessageChannel();
+    channel.port1.onmessage = function (event) {
+      done = true;
+      show(event.data && event.data.version ? event.data.version : 'unknown');
+    };
+    controller.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+    return true;
+  }
+  if (!ask()) {
+    // A fresh install may take a moment to claim the page.
+    navigator.serviceWorker.addEventListener('controllerchange', ask);
+    setTimeout(function () { if (!done) { show('none'); } }, 2500);
+  } else {
+    setTimeout(function () { if (!done) { show('unknown'); } }, 2500);
+  }
+})();
+</script>
 
 <script>
 (function () {
@@ -167,6 +196,7 @@
 </script>
 
 <style>
+  .notifications-worker { margin-top: 1.5rem; text-align: center; font-size: 0.74rem; color: var(--text-muted); min-height: 1.1rem; }
   body.notifications-body {
     background: var(--bg);
   }
