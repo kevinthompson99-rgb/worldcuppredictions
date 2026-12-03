@@ -61,7 +61,8 @@ def _build_rows(fixtures):
             named = result["shares"][:-1]
             best = model.best_named_index(result["raw_named"])
             result["band"] = model.conviction_display(
-                result["side"], result["p_home"], result["p_draw"], result["p_away"]
+                result["side"], result["p_home"], result["p_away"],
+                snap.home_odds, snap.draw_odds, snap.away_odds,
             )
             row["prediction"] = result
             row["best"] = best
@@ -157,11 +158,15 @@ def fixture_detail(fixture_id):
         side_probability = result["p_home"] if result["side"] == model.SIDE_HOME else result["p_away"]
         conviction = {
             "band": model.conviction_display(
-                result["side"], result["p_home"], result["p_draw"], result["p_away"]
+                result["side"], result["p_home"], result["p_away"],
+                snapshot.home_odds, snapshot.draw_odds, snapshot.away_odds,
             ),
             "side": result["side"],
             "percent": round(side_probability * 100),
-            "draw_percent": round(result["p_draw"] * 100),
+            # Bookmaker (normalised market) draw probability, not the model's.
+            "draw_percent": round(
+                model.market_probabilities(snapshot.home_odds, snapshot.draw_odds, snapshot.away_odds)[1] * 100
+            ),
         }
     return render_template(
         "predictor/fixture.html",

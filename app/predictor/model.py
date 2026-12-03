@@ -125,15 +125,28 @@ def conviction_band(side, p_home, p_away):
     return BAND_LIGHT
 
 
-def is_draw_watch(p_home, p_draw, p_away):
-    """True for an even fixture with a high draw probability."""
+def market_probabilities(home_odds, draw_odds, away_odds):
+    """Bookmaker 1X2 probabilities by proportional normalisation, or None if any odds are missing."""
+    if not (home_odds and draw_odds and away_odds):
+        return None
+    return tuple(demargin([home_odds, draw_odds, away_odds]))
+
+
+def is_draw_watch(home_odds, draw_odds, away_odds):
+    """True for an even fixture with a high draw probability, read from the bookmaker's own
+    normalised 1X2 odds (not the fitted model). False if any odds are missing."""
+    q = market_probabilities(home_odds, draw_odds, away_odds)
+    if q is None:
+        return False
+    q_home, q_draw, q_away = q
     # Rounded to 6 places so float noise cannot move a value across a threshold.
-    return round(abs(p_home - p_away), 6) < DRAW_WATCH_MAX_GAP and round(p_draw, 6) >= DRAW_WATCH_MIN_DRAW
+    return round(abs(q_home - q_away), 6) < DRAW_WATCH_MAX_GAP and round(q_draw, 6) >= DRAW_WATCH_MIN_DRAW
 
 
-def conviction_display(side, p_home, p_draw, p_away):
-    """What the Result label shows: "draw" (draw watch wins) or the conviction band."""
-    if is_draw_watch(p_home, p_draw, p_away):
+def conviction_display(side, p_home, p_away, home_odds, draw_odds, away_odds):
+    """What the Result label shows: "draw" (draw watch wins) or the conviction band, which
+    stays on the model's predicted-side win probability."""
+    if is_draw_watch(home_odds, draw_odds, away_odds):
         return BAND_DRAW
     return conviction_band(side, p_home, p_away)
 
