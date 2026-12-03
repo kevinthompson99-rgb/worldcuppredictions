@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Paste to my predictions{% endblock %}
+{% block body_class %}predictor-detail-body{% endblock %}
+{% block content %}
+<div class="paste-page">
+  <a href="{{ url_for('predictor.index', gameweek_id=gameweek.id) }}" class="paste-back">&larr; Predictor</a>
+  <h1 class="paste-title">Paste to my predictions</h1>
+  <p class="paste-sub">{{ gameweek.name }}</p>
+
+  {% if blocker %}
+    <div class="paste-blocker">{{ blocker }}</div>
+  {% else %}
+  <form method="post" action="{{ url_for('predictor.paste_confirm') }}">
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="gameweek_id" value="{{ gameweek.id }}">
+
+    <label class="paste-overwrite">
+      <input type="checkbox" name="overwrite" value="1" id="js-overwrite">
+      <span>Overwrite my existing predictions</span>
+    </label>
+
+    <ul class="paste-list">
+      {% for e in plan %}
+      {% set fx = e.fixture %}
+      <li class="paste-row{{ ' has-existing' if e.existing }}{{ ' no-odds' if not e.proposed }}">
+        <div class="paste-fixture">{{ fx.home_short_name or fx.home_team }} <span class="paste-vs">v</span> {{ fx.away_short_name or fx.away_team }}</div>
+        {% if e.proposed %}
+          <div class="paste-detail">
+            <span>Proposed <strong class="paste-score">{{ e.proposed[0] }}-{{ e.proposed[1] }}</strong> <span class="paste-pct">({{ e.pct }}%)</span></span>
+            <span>Current <strong>{% if e.existing %}{{ e.existing.predicted_home }}-{{ e.existing.predicted_away }}{% else %}none{% endif %}</strong></span>
+          </div>
+          <div class="paste-action">
+            {% if e.existing %}<span class="paste-keep">Kept</span><span class="paste-write">Will be overwritten</span>{% else %}<span class="paste-fill">Will be written</span>{% endif %}
+          </div>
+        {% else %}
+          <div class="paste-detail"><span>No odds, skipped</span>
+            <span>Current <strong>{% if e.existing %}{{ e.existing.predicted_home }}-{{ e.existing.predicted_away }}{% else %}none{% endif %}</strong></span></div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+
+    <p class="paste-note">Only your own predictions are changed. Nothing is written until you press Confirm.</p>
+    <button type="submit" class="btn btn-accent paste-confirm">Confirm</button>
+  </form>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  var box = document.getElementById('js-overwrite');
+  if (!box) { return; }
+  function sync() { document.querySelector('.paste-list').classList.toggle('overwrite-on', box.checked); }
+  box.addEventListener('change', sync);
+  sync();
+})();
+</script>
+
+<style>
+  body.predictor-detail-body { background-color: var(--bg); }
+  body.predictor-detail-body .navbar,
+  body.predictor-detail-body footer { background-color: var(--bg) !important; }
+  .paste-page { color: #e9ecef; max-width: 36rem; margin: 0 auto; }
+  .paste-back { display: inline-block; margin-bottom: 0.5rem; color: var(--text-muted); text-decoration: none; font-size: 0.85rem; }
+  .paste-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin: 0; }
+  .paste-sub { font-size: 0.85rem; color: var(--text-muted); margin: 0.15rem 0 0.75rem; }
+  .paste-blocker { background: var(--panel); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.75rem 1rem; font-size: 0.85rem; color: var(--status-pending); }
+  .paste-overwrite { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.75rem; }
+  .paste-overwrite input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .paste-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+  .paste-row { background: var(--panel); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.5rem 0.75rem; font-size: 0.85rem; }
+  .paste-fixture { font-weight: 700; color: #fff; }
+  .paste-vs { color: var(--text-muted); font-weight: 400; }
+  .paste-detail { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.2rem; color: var(--text-muted); }
+  .paste-detail strong { color: #e9ecef; font-variant-numeric: tabular-nums; }
+  .paste-detail .paste-score { color: var(--toast-text); }
+  .paste-pct { font-size: 0.74rem; }
+  .paste-action { margin-top: 0.2rem; font-size: 0.74rem; color: var(--text-muted); }
+  .paste-fill { color: var(--toast-text); }
+  .paste-write { display: none; color: var(--status-pending); }
+  .overwrite-on .paste-keep { display: none; }
+  .overwrite-on .paste-write { display: inline; }
+  .paste-note { font-size: 0.74rem; color: var(--text-muted); }
+  .paste-confirm { width: 100%; }
+</style>
+{% endblock %}

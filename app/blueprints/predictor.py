@@ -3,17 +3,20 @@
 from datetime import datetime
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required
 
 from app.admin_utils import admin_required
 from app.extensions import db
+from app.finance import is_opted_in
 from app.forms import CSRFForm
 from app.gameweek_helpers import get_active_gameweek
 from app.models import (
+    GAMEWEEK_STATUS_ACTIVE,
     GAMEWEEK_STATUS_COMPLETE,
     GAMEWEEK_STATUS_DRAFT,
     Fixture,
     Gameweek,
+    Prediction,
     PredictorOdds,
 )
 from app.predictor import model, odds_api
@@ -56,7 +59,7 @@ def _build_rows(fixtures):
                 snap.home_odds, snap.draw_odds, snap.away_odds, snap.over25_odds, snap.under25_odds
             )
             named = result["shares"][:-1]
-            best = max(range(len(named)), key=lambda i: (named[i][1], -i)) if named else None
+            best = model.best_named_index(result["raw_named"])
             row["prediction"] = result
             row["best"] = best
             row["cells"] = [
@@ -148,3 +151,107 @@ def fixture_detail(fixture_id):
         snapshot=snapshot,
         back_gameweek_id=fixture.gameweek_id,
     )
+
+
+def _paste_blocker(gameweek):
+    """Why predictions can't be entered for this gameweek right now, or None.
+
+    Mirrors predictions.my_predictions: only the ACTIVE gameweek takes predictions, only
+    before its lock, and only from a player who has opted in. No admin bypass.
+    """
+    if gameweek is None:
+        return "There is no gameweek selected."
+    if gameweek.status != GAMEWEEK_STATUS_ACTIVE:
+        return f"{gameweek.name} is not open for predictions. Only the active gameweek takes them."
+    if gameweek.is_locked:
+        return f"Predictions for {gameweek.name} are locked. Nothing was written."
+    if not is_opted_in(current_user, gameweek):
+        return f"Join {gameweek.name} on the home screen before entering predictions."
+    return None
+
+
+def _paste_plan(gameweek):
+    """One entry per fixture: the proposed score, and the admin's own current prediction."""
+    fixtures = gameweek.fixtures.all()
+    rows = _build_rows(fixtures)
+    mine = {
+        p.fixture_id: p
+        for p in Prediction.query.filter(
+            Prediction.user_id == current_user.id,
+            Prediction.fixture_id.in_([f.id for f in fixtures]),
+        )
+    }
+    plan = []
+    for row in rows:
+        entry = {"fixture": row["fixture"], "existing": mine.get(row["fixture"].id), "proposed": None, "pct": None}
+        if row["prediction"] is not None:
+            result = row["prediction"]
+            index = row["best"]
+            entry["proposed"] = result["scorelines"][index]
+            entry["pct"] = result["shares"][index][1]
+        plan.append(entry)
+    return plan
+
+
+@bp.route("/paste", methods=["POST"])
+def paste_preview():
+    """Confirmation page for "Paste to my predictions". Writes nothing."""
+    form = CSRFForm()
+    if not form.validate_on_submit():
+        abort(400, description="Invalid or missing CSRF token.")
+    gameweek = Gameweek.query.get_or_404(request.form.get("gameweek_id", type=int) or 0)
+    blocker = _paste_blocker(gameweek)
+    return render_template(
+        "predictor/paste.html",
+        gameweek=gameweek,
+        blocker=blocker,
+        plan=_paste_plan(gameweek) if blocker is None else [],
+        form=CSRFForm(),
+    )
+
+
+@bp.route("/paste/confirm", methods=["POST"])
+def paste_confirm():
+    """Write the proposed scorelines to the logged-in admin's own predictions only."""
+    form = CSRFForm()
+    if not form.validate_on_submit():
+        abort(400, description="Invalid or missing CSRF token.")
+    gameweek = Gameweek.query.get_or_404(request.form.get("gameweek_id", type=int) or 0)
+    target = url_for("predictor.index", gameweek_id=gameweek.id)
+
+    blocker = _paste_blocker(gameweek)
+    if blocker is not None:
+        flash(blocker, "danger")
+        return redirect(target)
+
+    overwrite = request.form.get("overwrite") == "1"
+    written = kept = no_odds = 0
+    now = datetime.utcnow()
+    for entry in _paste_plan(gameweek):
+        if entry["proposed"] is None:
+            no_odds += 1
+            continue
+        existing = entry["existing"]
+        if existing is not None and not overwrite:
+            kept += 1
+            continue
+        home, away = entry["proposed"]
+        if existing is None:
+            db.session.add(
+                Prediction(user_id=current_user.id, fixture_id=entry["fixture"].id,
+                           predicted_home=home, predicted_away=away)
+            )
+        else:
+            existing.predicted_home = home
+            existing.predicted_away = away
+            existing.updated_at = now
+        written += 1
+    db.session.commit()
+
+    parts = [f"{written} prediction(s) written"]
+    if kept:
+        parts.append(f"{kept} skipped (you already had a prediction)")
+    if no_odds:
+        parts.append(f"{no_odds} skipped (no odds)")
+    flash(", ".join(parts) + ".", "success" if written else "warning")
+    return redirect(target)

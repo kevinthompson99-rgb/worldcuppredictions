@@ -136,4 +136,22 @@ def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None
         "lam_h": lam_h,
         "lam_a": lam_a,
         "shares": list(zip(labels, round_to_100(shares))),
+        # Unrounded named-scoreline probabilities (conditional on the side) and the
+        # (home, away) goals each one stands for, in SCORELINES order.
+        "raw_named": named,
+        "scorelines": cells,
     }
+
+
+def best_named_index(raw_named):
+    """Index of the highest unrounded named-scoreline probability. A tie goes to the
+    earlier entry in SCORELINES. Other is never a candidate."""
+    if not raw_named:
+        return None
+    return max(range(len(raw_named)), key=lambda i: (raw_named[i], -i))
+
+
+def proposed_score(result):
+    """(home_goals, away_goals) for the top named scoreline of a predict() result."""
+    index = best_named_index(result["raw_named"])
+    return result["scorelines"][index]

@@ -1,5 +1,11 @@
 import os
+import tempfile
 
-# app/__init__.py imports config, which refuses to load without a secret key.
+# config.py reads these at import time, so set them before anything imports `app`.
+_db_dir = tempfile.mkdtemp(prefix="leprem-test-")
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("ENABLE_SCHEDULER", "false")
+os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_db_dir, "test.db")
+os.environ["ADMIN_USERNAME"] = "admin"
+os.environ["ADMIN_EMAIL"] = "admin@example.com"
+os.environ["ADMIN_PASSWORD"] = "password1"

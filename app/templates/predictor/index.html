@@ -35,6 +35,14 @@
     </form>
   </div>
 
+  {% if gameweek and rows %}
+  <form method="post" action="{{ url_for('predictor.paste_preview') }}" class="predictor-paste-form">
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="gameweek_id" value="{{ gameweek.id }}">
+    <button type="submit" class="btn btn-outline-light btn-sm predictor-paste">Paste to my predictions</button>
+  </form>
+  {% endif %}
+
   {% if missing and rows and unclaimed %}
     <div class="predictor-notice">
       Odds could not be matched for {{ missing | length }} fixture{{ '' if missing | length == 1 else 's' }}.
@@ -207,6 +215,8 @@
     min-width: 6.75rem;
     font-size: 0.85rem;
   }
+  .predictor-paste-form { margin-top: 0.5rem; }
+  .predictor-paste { font-size: 0.85rem; width: 100%; }
   .predictor-notice {
     margin-top: 0.5rem;
     padding: 0.4rem 0.6rem;
