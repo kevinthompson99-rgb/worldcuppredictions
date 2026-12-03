@@ -23,10 +23,6 @@
       <p id="js-push-error" class="notifications-error" hidden></p>
     </div>
   </div>
-  {% if push_diag %}
-  <button type="button" id="js-diag-btn" class="btn btn-lg notifications-toggle notifications-diag" data-state="enabled">Check subscription</button>
-  <p id="js-diag-result" class="notifications-worker" aria-live="polite"></p>
-  {% endif %}
   <p class="notifications-worker" id="js-sw-version">Worker: &hellip;</p>
 </div>
 
@@ -57,40 +53,6 @@
   }
 })();
 </script>
-
-{% if push_diag %}
-<script>
-// TEMP diagnostic: compare this phone's subscription with the stored row (no key values shown).
-(function () {
-  var btn = document.getElementById('js-diag-btn');
-  var out = document.getElementById('js-diag-result');
-  var CSRF = {{ csrf_token() | tojson }};
-  if (!btn) { return; }
-  btn.addEventListener('click', async function () {
-    btn.disabled = true;
-    out.textContent = 'Checking\u2026';
-    try {
-      var reg = await navigator.serviceWorker.ready;
-      var sub = await reg.pushManager.getSubscription();
-      if (!sub) { out.textContent = 'This device has no push subscription.'; return; }
-      var resp = await fetch('/push/diag', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF }, body: JSON.stringify(sub.toJSON()) });
-      if (!resp.ok) { out.textContent = 'Check failed: server returned ' + resp.status; return; }
-      var r = await resp.json();
-      out.textContent = r.found
-        ? 'Stored row ' + r.row_id + ' | p256dh ' + (r.p256dh_match ? 'match' : 'MISMATCH') + ' | auth ' + (r.auth_match ? 'match' : 'MISMATCH') +
-          ' | posted lengths ' + r.posted_lengths.p256dh + '/' + r.posted_lengths.auth +
-          ' | stored lengths ' + r.stored_lengths.p256dh + '/' + r.stored_lengths.auth
-        : 'No stored row for this device\'s subscription (posted lengths ' + r.posted_lengths.p256dh + '/' + r.posted_lengths.auth + ').';
-    } catch (err) {
-      out.textContent = 'Check failed: ' + (err && err.message ? err.message : String(err));
-    } finally {
-      btn.disabled = false;
-    }
-  });
-})();
-</script>
-{% endif %}
 
 <script>
 (function () {
