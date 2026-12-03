@@ -89,7 +89,7 @@
         <div class="pgrid-body-row">
           {% if row.prediction %}
             <div class="score-cell predictor-cell">
-              <span class="predictor-pct predictor-side conv-{{ row.prediction.band }}">{{ row.prediction.side }}</span>
+              <span class="predictor-pct predictor-side conv-{{ row.prediction.band }}">{{ 'DR' if row.prediction.band == 'draw' else row.prediction.side }}</span>
             </div>
             {% for cell in row.cells %}
             <div class="score-cell predictor-cell">
@@ -249,6 +249,7 @@
   .predictor-pct.conv-strong { color: #ff6b6b; }
   .predictor-pct.conv-medium { color: #4dabf7; }
   .predictor-pct.conv-light { color: var(--toast-text); }
+  .predictor-pct.conv-draw { color: #ced4da; }
   .predictor-best { color: #ffd166; font-weight: 700; }
   .predictor-score {
     font-size: 0.68rem;

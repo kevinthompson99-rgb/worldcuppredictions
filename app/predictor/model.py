@@ -26,6 +26,10 @@ RHO = -0.04
 # Conviction bands, by the normalised win probability of the predicted side.
 CONVICTION_STRONG = 0.65  # this or above
 CONVICTION_MEDIUM = 0.50  # this up to, but not including, CONVICTION_STRONG
+# Draw watch: a close fixture with a live draw. Takes precedence over the conviction bands.
+DRAW_WATCH_MAX_GAP = 0.10   # abs(p_home - p_away) must be below this
+DRAW_WATCH_MIN_DRAW = 0.28  # and p_draw must be at least this
+BAND_DRAW = "draw"
 BAND_STRONG = "strong"
 BAND_MEDIUM = "medium"
 BAND_LIGHT = "light"
@@ -119,6 +123,19 @@ def conviction_band(side, p_home, p_away):
     if probability >= CONVICTION_MEDIUM:
         return BAND_MEDIUM
     return BAND_LIGHT
+
+
+def is_draw_watch(p_home, p_draw, p_away):
+    """True for an even fixture with a high draw probability."""
+    # Rounded to 6 places so float noise cannot move a value across a threshold.
+    return round(abs(p_home - p_away), 6) < DRAW_WATCH_MAX_GAP and round(p_draw, 6) >= DRAW_WATCH_MIN_DRAW
+
+
+def conviction_display(side, p_home, p_draw, p_away):
+    """What the Result label shows: "draw" (draw watch wins) or the conviction band."""
+    if is_draw_watch(p_home, p_draw, p_away):
+        return BAND_DRAW
+    return conviction_band(side, p_home, p_away)
 
 
 def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None):

@@ -60,7 +60,9 @@ def _build_rows(fixtures):
             )
             named = result["shares"][:-1]
             best = model.best_named_index(result["raw_named"])
-            result["band"] = model.conviction_band(result["side"], result["p_home"], result["p_away"])
+            result["band"] = model.conviction_display(
+                result["side"], result["p_home"], result["p_draw"], result["p_away"]
+            )
             row["prediction"] = result
             row["best"] = best
             row["cells"] = [
@@ -154,9 +156,12 @@ def fixture_detail(fixture_id):
         )
         side_probability = result["p_home"] if result["side"] == model.SIDE_HOME else result["p_away"]
         conviction = {
-            "band": model.conviction_band(result["side"], result["p_home"], result["p_away"]),
+            "band": model.conviction_display(
+                result["side"], result["p_home"], result["p_draw"], result["p_away"]
+            ),
             "side": result["side"],
             "percent": round(side_probability * 100),
+            "draw_percent": round(result["p_draw"] * 100),
         }
     return render_template(
         "predictor/fixture.html",

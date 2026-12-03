@@ -15,7 +15,11 @@
     <p class="predictor-detail-muted">Odds not yet available.</p>
   {% else %}
     {% if conviction %}
+    {% if conviction.band == 'draw' %}
+    <p class="predictor-conviction"><span class="predictor-detail-side conv-draw">Draw watch</span>: leaning {{ conviction.side }} {{ conviction.percent }}%, draw {{ conviction.draw_percent }}%</p>
+    {% else %}
     <p class="predictor-conviction">{{ conviction.band | capitalize }} conviction: <span class="predictor-detail-side conv-{{ conviction.band }}">{{ conviction.side }}</span> {{ conviction.percent }}%</p>
+    {% endif %}
     {% endif %}
     <dl class="predictor-detail-list">
       <div class="predictor-detail-row"><dt>Home Win</dt><dd>{{ '%.2f' | format(snapshot.home_odds) }}</dd></div>
@@ -78,6 +82,7 @@
   .predictor-detail-side.conv-strong { color: #ff6b6b; }
   .predictor-detail-side.conv-medium { color: #4dabf7; }
   .predictor-detail-side.conv-light { color: var(--toast-text); }
+  .predictor-detail-side.conv-draw { color: #ced4da; }
   .predictor-detail-muted { color: var(--text-muted); font-size: 0.85rem; }
 </style>
 {% endblock %}
