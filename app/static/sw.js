@@ -5,7 +5,7 @@ const CACHE_NAME = "leprem-shell-v6";
 // Change this whenever sw.js changes, so the file always differs byte for byte and the
 // browser installs it. It is also shown on the Notifications page (bottom line), which
 // tells you which worker a phone is really running.
-const SW_VERSION = "2026-12-03-diag";
+const SW_VERSION = "2026-12-03-1";
 
 const APP_SHELL_URLS = [
   "/static/manifest.json",
@@ -71,22 +71,74 @@ self.addEventListener("message", (event) => {
   }
 });
 
-// TEMP diagnostic push handler (revert with the "TEMP diagnostic service worker" commit).
-// Shows what the worker actually receives: raw event.data text, version and scope.
 self.addEventListener("push", function(event) {
-  event.waitUntil((function () {
-    var raw = null;
-    var errText = "";
+  // Parse defensively: a payload that is not valid JSON falls back to its raw text as
+  // the body. If title and body are both missing the banner reads "LEPREM" / "Tap to
+  // read your latest update" rather than the browser's generic "Notification".
+  var payload = {};
+  if (event.data) {
     try {
-      raw = event.data ? event.data.text() : null;
-    } catch (err) {
-      errText = " | error: " + (err && err.message ? err.message : String(err));
+      payload = event.data.json() || {};
+    } catch (jsonErr) {
+      var raw = "";
+      try { raw = event.data.text(); } catch (textErr) { raw = ""; }
+      payload = { body: raw };
     }
-    var title = "DIAG push ran";
-    var body = "v=" + SW_VERSION + " | scope=" + self.registration.scope + " | " +
-      (raw === null ? "event.data is null" : "len " + raw.length + ": " + raw.slice(0, 80)) + errText;
-    return self.registration.showNotification(title, { body: body });
-  })());
+  }
+  var title = (payload.title && String(payload.title).trim()) || "LEPREM";
+  var body = (payload.body && String(payload.body).trim()) || "Tap to read your latest update";
+  var options = {
+    body: body,
+    icon: "/static/icons/icon-192.png",
+    badge: "/static/icons/icon-192.png",
+    data: { url: payload.url || "/", notification_id: payload.notification_id || null }
+  };
+
+  // A push must always end in a visible notification, otherwise the browser (iOS in
+  // particular) shows its own generic "Notification". Try the full options, then just
+  // the body, then a fixed fallback. Each step catches both a throw and a rejection.
+  function attempt(fn) {
+    try {
+      return Promise.resolve(fn());
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+  var shown = attempt(function () { return self.registration.showNotification(title, options); })
+    .catch(function () {
+      return attempt(function () { return self.registration.showNotification(title, { body: body }); });
+    })
+    .catch(function () {
+      return attempt(function () {
+        return self.registration.showNotification("LEPREM", { body: "Tap to read your latest update" });
+      });
+    })
+    .catch(function () {});
+
+  var tasks = [shown];
+
+  // The app's home-screen icon badge (the little red counter) is a separate API
+  // from the notification itself - showNotification() alone never sets it. We
+  // don't track a real unread count, so this just flags "something new" and gets
+  // cleared again once the app is opened (see base.html) or the notification is
+  // tapped (below).
+  //
+  // iOS's Badging API support inside a service worker is unreliable even though
+  // it works from a page - try it directly here, but also ask any open window to
+  // set it from its own page context, which is more likely to actually work.
+  try {
+    if ("setAppBadge" in self.navigator) {
+      tasks.push(self.navigator.setAppBadge(1).catch(function () {}));
+    }
+  } catch (badgeErr) {
+    // A synchronous throw here must not stop event.waitUntil() below from running.
+  }
+  tasks.push(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
+      clientList.forEach(function (client) { client.postMessage({ type: "SET_APP_BADGE" }); });
+    }).catch(function () {})
+  );
+  event.waitUntil(Promise.all(tasks).catch(function () {}));
 });
 
 self.addEventListener("notificationclick", function(event) {
