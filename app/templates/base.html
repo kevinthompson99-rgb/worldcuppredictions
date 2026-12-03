@@ -142,6 +142,9 @@
     if (!("serviceWorker" in navigator)) return;
 
     var reloading = false;
+    // With skipWaiting + clients.claim, the very first install also fires
+    // controllerchange. Only reload for a genuine update, not a first install.
+    var hadController = !!navigator.serviceWorker.controller;
 
     // No banner here — a waiting worker is exposed on `window.pwaUpdate` so
     // the Players page's refresh button can activate it (and reload) as part
@@ -163,7 +166,7 @@
     // Explicit root scope - covers every route, including /admin/* - so the
     // whole app (not just the parts a user happens to land on first) is
     // handled by the worker and stays inside the installed PWA shell.
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function (reg) {
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).then(function (reg) {
       // A worker is already waiting (e.g. from a previous visit before the
       // page was refreshed past the update).
       if (reg.waiting) {
@@ -192,7 +195,7 @@
     // Reload once the new worker actually takes control, so the refreshed
     // page is served by the new version rather than racing it.
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (reloading) return;
+      if (reloading || !hadController) { hadController = true; return; }
       reloading = true;
       window.location.reload();
     });

@@ -2,6 +2,11 @@
 // diff in this file is what makes the browser notice an update is available.
 const CACHE_NAME = "leprem-shell-v6";
 
+// Change this whenever sw.js changes, so the file always differs byte for byte and the
+// browser installs it. It is also shown on the Notifications page (bottom line), which
+// tells you which worker a phone is really running.
+const SW_VERSION = "2026-12-03-1";
+
 const APP_SHELL_URLS = [
   "/static/manifest.json",
   "/static/icons/apple-touch-icon-v3.png",
@@ -10,6 +15,9 @@ const APP_SHELL_URLS = [
 ];
 
 self.addEventListener("install", (event) => {
+  // Take over as soon as installed, instead of waiting for every window to close
+  // (an installed iOS web app is often suspended rather than closed).
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_URLS))
   );
@@ -19,7 +27,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
+    ).then(() => self.clients.claim())
   );
 });
 
@@ -57,6 +65,10 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+  // The Notifications page asks which worker version is running.
+  if (event.data && event.data.type === "GET_VERSION" && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ version: SW_VERSION });
+  }
 });
 
 self.addEventListener("push", function(event) {
@@ -82,6 +94,29 @@ self.addEventListener("push", function(event) {
     data: { url: payload.url || "/", notification_id: payload.notification_id || null }
   };
 
+  // A push must always end in a visible notification, otherwise the browser (iOS in
+  // particular) shows its own generic "Notification". Try the full options, then just
+  // the body, then a fixed fallback. Each step catches both a throw and a rejection.
+  function attempt(fn) {
+    try {
+      return Promise.resolve(fn());
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+  var shown = attempt(function () { return self.registration.showNotification(title, options); })
+    .catch(function () {
+      return attempt(function () { return self.registration.showNotification(title, { body: body }); });
+    })
+    .catch(function () {
+      return attempt(function () {
+        return self.registration.showNotification("LEPREM", { body: "Tap to read your latest update" });
+      });
+    })
+    .catch(function () {});
+
+  var tasks = [shown];
+
   // The app's home-screen icon badge (the little red counter) is a separate API
   // from the notification itself - showNotification() alone never sets it. We
   // don't track a real unread count, so this just flags "something new" and gets
@@ -91,7 +126,6 @@ self.addEventListener("push", function(event) {
   // iOS's Badging API support inside a service worker is unreliable even though
   // it works from a page - try it directly here, but also ask any open window to
   // set it from its own page context, which is more likely to actually work.
-  var tasks = [self.registration.showNotification(title, options)];
   try {
     if ("setAppBadge" in self.navigator) {
       tasks.push(self.navigator.setAppBadge(1).catch(function () {}));
@@ -102,9 +136,9 @@ self.addEventListener("push", function(event) {
   tasks.push(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
       clientList.forEach(function (client) { client.postMessage({ type: "SET_APP_BADGE" }); });
-    })
+    }).catch(function () {})
   );
-  event.waitUntil(Promise.all(tasks));
+  event.waitUntil(Promise.all(tasks).catch(function () {}));
 });
 
 self.addEventListener("notificationclick", function(event) {
