@@ -1,0 +1,139 @@
+"""Scoreline probability model. Pure Python, no Flask imports.
+
+Turns bookmaker decimal odds into expected goals for each side, builds a Dixon-Coles
+corrected scoreline grid, and reports how likely each common scoreline is given the
+predicted winner.
+"""
+
+import math
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.stats import poisson
+
+# Named scorelines (home goals, away goals) from the home-win point of view. An away-win
+# row mirrors each one. Change this list and the number of shares and the page headings
+# follow; every share list still totals 100.
+SCORELINES = [(1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (4, 0)]
+
+OTHER_LABEL = "Other"
+SIDE_HOME = "HW"
+SIDE_AWAY = "AW"
+
+# Fixed Dixon-Coles low-score correlation constant.
+RHO = -0.04
+
+MAX_GOALS = 10
+LAM_MIN = 0.05
+LAM_MAX = 6.0
+
+
+def demargin(odds):
+    """Proportional normalisation: (1/odds) divided by the sum of (1/odds)."""
+    inverse = [1.0 / float(o) for o in odds]
+    total = sum(inverse)
+    return [p / total for p in inverse]
+
+
+def scoreline_grid(lam_h, lam_a, rho=RHO, max_goals=MAX_GOALS):
+    """Independent Poisson grid (home goals by row, away goals by column) with the
+    Dixon-Coles correction applied to the four low scores, renormalised to sum to 1.
+    """
+    goals = np.arange(max_goals + 1)
+    grid = np.outer(poisson.pmf(goals, lam_h), poisson.pmf(goals, lam_a))
+    grid[0, 0] *= 1.0 - lam_h * lam_a * rho
+    grid[0, 1] *= 1.0 + lam_h * rho
+    grid[1, 0] *= 1.0 + lam_a * rho
+    grid[1, 1] *= 1.0 - rho
+    return grid / grid.sum()
+
+
+def outcome_probabilities(grid):
+    """(p_home, p_draw, p_away, p_over25) from a scoreline grid."""
+    home = float(np.tril(grid, -1).sum())  # rows (home goals) greater than columns
+    away = float(np.triu(grid, 1).sum())
+    draw = float(np.trace(grid))
+    n = grid.shape[0]
+    totals = np.add.outer(np.arange(n), np.arange(n))
+    over = float(grid[totals >= 3].sum())
+    return home, draw, away, over
+
+
+def fit_expected_goals(targets):
+    """Find (lam_h, lam_a) whose grid reproduces the target probabilities.
+
+    `targets` is (p_home, p_draw, p_away) or (p_home, p_draw, p_away, p_over25).
+    """
+    targets = np.asarray(targets, dtype=float)
+
+    def residuals(params):
+        lam_h, lam_a = np.exp(params)
+        h, d, a, o = outcome_probabilities(scoreline_grid(lam_h, lam_a))
+        model = np.array([h, d, a, o])[: len(targets)]
+        return model - targets
+
+    lower = np.log([LAM_MIN, LAM_MIN])
+    upper = np.log([LAM_MAX, LAM_MAX])
+    best = None
+    for start in ((1.4, 1.1), (2.4, 0.9), (0.9, 2.0)):
+        x0 = np.clip(np.log(start), lower, upper)
+        result = least_squares(residuals, x0, bounds=(lower, upper))
+        if best is None or result.cost < best.cost:
+            best = result
+    lam_h, lam_a = np.exp(best.x)
+    return float(lam_h), float(lam_a)
+
+
+def round_to_100(values):
+    """Largest remainder method: whole numbers that total exactly 100."""
+    scaled = [max(0.0, v) * 100.0 for v in values]
+    total = sum(scaled)
+    if total <= 0:
+        return [0] * len(values)
+    scaled = [v * 100.0 / total for v in scaled]
+    floors = [int(math.floor(v + 1e-9)) for v in scaled]
+    remainder = 100 - sum(floors)
+    order = sorted(range(len(scaled)), key=lambda i: (-(scaled[i] - floors[i]), i))
+    for i in order[:remainder]:
+        floors[i] += 1
+    return floors
+
+
+def scoreline_headings():
+    """Column headings in step with SCORELINES, e.g. '1-0 / 0-1', then 'Other'."""
+    return [f"{h}-{a} / {a}-{h}" for h, a in SCORELINES] + [OTHER_LABEL]
+
+
+def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None):
+    """Predict the winner and scoreline shares from bookmaker decimal odds."""
+    p_h, p_d, p_a = demargin([home_odds, draw_odds, away_odds])
+    targets = [p_h, p_d, p_a]
+    if over25_odds and under25_odds:
+        p_over, _p_under = demargin([over25_odds, under25_odds])
+        targets.append(p_over)
+
+    lam_h, lam_a = fit_expected_goals(targets)
+    grid = scoreline_grid(lam_h, lam_a)
+    p_home, p_draw, p_away, _ = outcome_probabilities(grid)
+
+    side = SIDE_HOME if p_home >= p_away else SIDE_AWAY
+    if side == SIDE_HOME:
+        denominator = p_home
+        cells = [(h, a) for h, a in SCORELINES]
+    else:
+        denominator = p_away
+        cells = [(a, h) for h, a in SCORELINES]
+
+    named = [float(grid[h, a]) / denominator for h, a in cells]
+    shares = named + [max(0.0, 1.0 - sum(named))]
+    labels = [f"{h}-{a}" for h, a in cells] + [OTHER_LABEL]
+
+    return {
+        "p_home": p_home,
+        "p_draw": p_draw,
+        "p_away": p_away,
+        "side": side,
+        "lam_h": lam_h,
+        "lam_a": lam_a,
+        "shares": list(zip(labels, round_to_100(shares))),
+    }

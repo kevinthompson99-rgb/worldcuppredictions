@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Predictor{% endblock %}
+{% block body_class %}players-body{% endblock %}
+{% block content %}
+<div class="players-page predictor-page">
+
+  <div class="predictor-head">
+    <a href="{{ url_for('main.players') }}" class="predictor-back">&larr; Home</a>
+    <h1 class="predictor-title">Predictor</h1>
+    {% if gameweeks %}
+    <select class="predictor-select" id="js-gameweek-select" aria-label="Gameweek">
+      {% for gw in gameweeks %}
+        <option value="{{ url_for('predictor.index', gameweek_id=gw.id) }}"{% if gameweek and gw.id == gameweek.id %} selected{% endif %}>{{ gw.name }}{% if gw.status == 'ACTIVE' %} (active){% endif %}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </div>
+
+  <div class="predictor-status-row">
+    <div class="predictor-status">
+      {% if key_missing %}
+        <span class="predictor-warn">ODDS_API_KEY is not set. Add it to the environment to load odds.</span>
+      {% elif updated_at %}
+        <span>Odds updated <span class="predictor-fixed predictor-fixed-time">{{ updated_at | london('%a %d %b, %H:%M %Z') }}</span></span>
+        <span>Credits remaining <span class="predictor-fixed predictor-fixed-credits">{{ remaining if remaining is not none else 'unknown' }}</span></span>
+      {% else %}
+        <span>No odds loaded yet. Tap Refresh odds.</span>
+        {% if remaining is not none %}<span>Credits remaining <span class="predictor-fixed predictor-fixed-credits">{{ remaining }}</span></span>{% endif %}
+      {% endif %}
+    </div>
+    <form method="post" action="{{ url_for('predictor.refresh') }}" id="js-refresh-form">
+      {{ form.hidden_tag() }}
+      {% if gameweek %}<input type="hidden" name="gameweek_id" value="{{ gameweek.id }}">{% endif %}
+      <button type="submit" class="btn btn-accent btn-sm predictor-refresh" id="js-refresh-btn"{% if key_missing %} disabled{% endif %}>Refresh odds</button>
+    </form>
+  </div>
+
+  {% if missing and rows and unclaimed %}
+    <div class="predictor-notice">
+      Odds could not be matched for {{ missing | length }} fixture{{ '' if missing | length == 1 else 's' }}.
+      Unmatched odds events: {{ unclaimed | join('; ') }}. A team name may need an alias in app/predictor/odds_api.py.
+    </div>
+  {% endif %}
+
+  {% if gameweek is none %}
+    <p class="players-muted">There are no gameweeks yet.</p>
+  {% elif not rows %}
+    <p class="players-muted">{{ gameweek.name }} doesn't have any fixtures assigned yet.</p>
+  {% else %}
+
+  <div class="pgrid-outer" id="pgrid-outer">
+
+    <div class="pgrid-corner" id="pgrid-corner">Fixtures ({{ rows|length }})</div>
+
+    <div class="pgrid-top" id="pgrid-top">
+      <div class="pgrid-top-inner" id="pgrid-top-inner">
+        <div class="pgrid-user-cell"><span class="user-name">Result</span></div>
+        {% for heading in headings %}
+        <div class="pgrid-user-cell"><span class="user-name">{{ heading }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="pgrid-left" id="pgrid-left">
+      <div class="pgrid-left-inner" id="pgrid-left-inner">
+        {% for row in rows %}
+        {% set fx = row.fixture %}
+        <div class="pgrid-fixture-cell fixture-cell" data-fixture-id="{{ fx.id }}" data-live-url="{{ url_for('predictor.fixture_detail', fixture_id=fx.id) }}">
+          <div class="fixture-teams js-fixture-teams">
+            <img src="{{ fx.home_crest_url }}" alt="" class="team-crest"> {{ fx.home_short_name or fx.home_team }} <span class="vs">v</span> {{ fx.away_short_name or fx.away_team }} <img src="{{ fx.away_crest_url }}" alt="" class="team-crest">
+          </div>
+          <div class="fixture-meta js-fixture-meta">{{ fx.kickoff_at | london('%a %d %b, %H:%M %Z') }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="pgrid-body" id="pgrid-body">
+      <div class="pgrid-body-inner" id="pgrid-body-inner">
+        {% for row in rows %}
+        <div class="pgrid-body-row">
+          {% if row.prediction %}
+            <div class="score-cell predictor-cell">
+              <span class="predictor-pct predictor-side">{{ row.prediction.side }}</span>
+            </div>
+            {% for cell in row.cells %}
+            <div class="score-cell predictor-cell">
+              <span class="predictor-pct{{ ' predictor-best' if cell.is_best }}">{{ cell.pct }}%</span>
+              {% if not cell.is_other %}<span class="predictor-score">{{ cell.label }}</span>{% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="score-cell predictor-cell predictor-cell-wide">
+              <span class="predictor-score">Odds not yet available</span>
+            </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+  {% endif %}
+</div>
+
+{% include "predictor/_grid_js.html" %}
+{% include "predictor/_grid_css.html" %}
+<script>
+(function () {
+  var select = document.getElementById('js-gameweek-select');
+  if (select) {
+    select.addEventListener('change', function () { window.location.href = select.value; });
+  }
+
+  var form = document.getElementById('js-refresh-form');
+  var btn = document.getElementById('js-refresh-btn');
+  if (form && btn) {
+    form.addEventListener('submit', function () {
+      btn.disabled = true;
+      btn.textContent = 'Refreshing';
+    });
+  }
+
+  // Tap a fixture to open its odds detail. A drag on the frozen column is a scroll, not a tap.
+  var dragged = false;
+  var left = document.getElementById('pgrid-left');
+  if (left) {
+    left.addEventListener('touchstart', function () { dragged = false; }, { passive: true });
+    left.addEventListener('touchmove', function () { dragged = true; }, { passive: true });
+    left.addEventListener('click', function (e) {
+      if (dragged) { return; }
+      var cell = e.target.closest('.pgrid-fixture-cell[data-live-url]');
+      if (cell) { window.location.href = cell.dataset.liveUrl; }
+    });
+  }
+})();
+</script>
+
+<style>
+  /* Grid columns: Result plus the scoreline columns, each the same fixed width. */
+  .predictor-page .pgrid-outer { --pgrid-col-w: 4.75rem; }
+  @media (min-width: 768px) {
+    .predictor-page .pgrid-outer { --pgrid-col-w: 5.25rem; }
+  }
+  .predictor-page .pgrid-user-cell .user-name {
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .predictor-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+  }
+  .predictor-back {
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .predictor-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .predictor-select {
+    margin-left: auto;
+    min-width: 0;
+    max-width: 11rem;
+    background: var(--panel);
+    color: #e9ecef;
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.85rem;
+  }
+  .predictor-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .predictor-status {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    color: var(--text-muted);
+  }
+  .predictor-fixed {
+    display: inline-block;
+    color: #e9ecef;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  .predictor-fixed-time { min-width: 10.5rem; }
+  .predictor-fixed-credits { min-width: 3.5rem; }
+  .predictor-warn { color: var(--status-pending); }
+  .predictor-refresh {
+    flex: 0 0 auto;
+    min-width: 6.75rem;
+    font-size: 0.85rem;
+  }
+  .predictor-notice {
+    margin-top: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-size: 0.74rem;
+    color: var(--status-pending);
+  }
+  .predictor-cell {
+    flex-direction: column;
+    gap: 0.1rem;
+    text-align: center;
+  }
+  .predictor-cell-wide {
+    width: calc(var(--pgrid-col-w) * 8);
+    flex-direction: row;
+    justify-content: flex-start;
+    padding-left: 0.75rem;
+  }
+  .predictor-pct {
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--toast-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .predictor-side { font-weight: 700; }
+  .predictor-best { color: #ffd166; font-weight: 700; }
+  .predictor-score {
+    font-size: 0.68rem;
+    line-height: 1.1;
+    color: var(--text-muted);
+  }
+</style>
+{% endblock %}

@@ -70,11 +70,13 @@ def create_app(config_class=Config):
     from app.blueprints.auth import bp as auth_bp
     from app.blueprints.main import bp as main_bp
     from app.blueprints.predictions import bp as predictions_bp
+    from app.blueprints.predictor import bp as predictor_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(predictions_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(predictor_bp)
 
     register_cli(app)
     register_template_helpers(app)

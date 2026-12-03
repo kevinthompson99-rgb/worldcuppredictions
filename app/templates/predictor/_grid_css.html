@@ -1,0 +1,405 @@
+{# Grid CSS copied from main/players.html (the home page predictions grid) so the Predictor looks identical without touching that page. #}
+<style>
+  html:has(body.players-body),
+  body.players-body {
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body.players-body {
+    /* Pin the whole document to the viewport - on iOS Safari, overflow:hidden
+       alone doesn't stop rubber-band scrolling/bounce on touch drag. Fixing
+       the body removes it from the scrollable area entirely, so LEPREM (the
+       first child, in .navbar) can never be dragged off the top. */
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+  body.players-body .navbar {
+    background-color: var(--bg) !important;
+    flex: 0 0 auto;
+    margin-bottom: 0.25rem !important;
+  }
+  /* Footer is omitted entirely on the home/players screen so the grid can
+     occupy the full viewport with no trailing blank space. Note: the footer
+     itself also has class="container", so the flex rule below is scoped to
+     `div.container` only - otherwise its higher specificity (two classes)
+     would override this `display: none` (one class + tag) and the footer's
+     `my-5` margins would eat into the grid's space. */
+  body.players-body footer {
+    display: none;
+  }
+  body.players-body > div.container {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .players-page {
+    color: #e9ecef;
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .match-countdown {
+    color: var(--accent);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .players-toolbar {
+    margin-top: 0.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .players-subtitle, .players-muted, .players-hint {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  .players-muted {
+    margin-top: 1rem;
+  }
+  .players-hint {
+    margin: 0.5rem 0;
+  }
+  .round-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    padding: 0.45rem 1rem;
+  }
+  .round-card-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .round-card-row + .round-card-row {
+    margin-top: 0.2rem;
+  }
+  .round-card-name {
+    font-weight: 700;
+    color: #fff;
+    font-size: 1.05rem;
+  }
+  .round-card-deadline {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: right;
+  }
+  .round-card-pot {
+    font-weight: 700;
+    color: var(--accent);
+    font-size: 1rem;
+  }
+  .round-card-players {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .opt-in-form {
+    margin-top: 0.6rem;
+  }
+  .opt-in-btn {
+    width: 100%;
+  }
+  .opt-in-closed {
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .opt-in-prompt {
+    color: var(--accent);
+  }
+  .players-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+  .players-action-tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+  .players-action-tile:hover {
+    background: var(--panel-alt);
+  }
+  button.players-action-tile {
+    cursor: pointer;
+    padding: 0;
+  }
+  #js-overlay-refresh-btn {
+    background: #000;
+    border-color: #333;
+    color: var(--accent);
+  }
+  #js-overlay-refresh-btn:hover {
+    background: #132a1a;
+  }
+  .players-action-icon {
+    font-size: 1.05rem;
+    line-height: 1;
+  }
+
+  /* ---- Four-panel JS-sync grid ---- */
+
+  .pgrid-outer {
+    position: relative;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    background: #181b20;
+    margin-top: 0.25rem;
+    box-sizing: border-box;
+    visibility: hidden;
+    --pgrid-fix-w: 10rem;
+    --pgrid-col-w: 4.5rem;
+  }
+
+  .pgrid-outer, .pgrid-outer * {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Corner: absolutely fixed top-left */
+  .pgrid-corner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    width: var(--pgrid-fix-w);
+    height: 3rem;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 0.5rem 0.6rem;
+    background: var(--panel);
+    border-right: 1px solid var(--border-alt);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  /* Top row: fixed at top, clips and syncs horizontally */
+  .pgrid-top {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 3;
+    overflow: hidden;
+    background: var(--panel);
+    /* left and height set by JS */
+  }
+
+  .pgrid-top-inner {
+    display: flex;
+    will-change: transform;
+  }
+
+  .pgrid-user-cell {
+    flex-shrink: 0;
+    width: var(--pgrid-col-w);
+    height: 3rem;
+    box-sizing: border-box;
+    padding: 0.35rem 0.4rem;
+    border-right: 1px solid var(--border-alt);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+  }
+
+  /* Left column: fixed at left, clips and syncs vertically */
+  .pgrid-left {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    z-index: 3;
+    overflow: hidden;
+    width: var(--pgrid-fix-w);
+    border-top: 1px solid var(--border-alt);
+    /* top set by JS */
+  }
+
+  .pgrid-left-inner {
+    display: flex;
+    flex-direction: column;
+    will-change: transform;
+  }
+
+  .pgrid-fixture-cell {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: var(--pgrid-fix-w);
+    padding: 0.45rem 0.6rem;
+    border-bottom: 1px solid var(--border-alt);
+    border-right: 1px solid var(--border-alt);
+    background: var(--panel);
+    text-align: left;
+  }
+  .pgrid-fixture-cell[data-live-url] {
+    cursor: pointer;
+  }
+  .pgrid-fixture-cell[data-live-url]:active {
+    background: var(--panel-alt);
+  }
+
+  /* Body: clipping container — no native scrolling, content moved via JS transforms */
+  .pgrid-body {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    z-index: 1;
+    border-top: 1px solid var(--border-alt);
+    /* top and left set by JS */
+  }
+
+  .pgrid-body-inner {
+    will-change: transform;
+  }
+
+  .pgrid-body-row {
+    display: flex;
+    align-items: stretch;
+  }
+
+  /* ---- Shared cell content styles ---- */
+
+  .user-name {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #e9ecef;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: calc(var(--pgrid-col-w) - 0.8rem);
+  }
+  .user-points {
+    display: block;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .fixture-teams {
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  .team-crest {
+    height: 1rem;
+    width: 1rem;
+    object-fit: contain;
+    vertical-align: -0.2rem;
+  }
+  .fixture-teams .vs {
+    color: #6c757d;
+    font-weight: 400;
+  }
+  .fixture-meta {
+    margin-top: 0.15rem;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .fixture-score-result {
+    font-weight: 700;
+    color: #e9ecef;
+  }
+  .fixture-score-live {
+    font-weight: 700;
+    color: var(--status-wrong);
+  }
+  .fixture-ft {
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.04em;
+  }
+  .live-badge {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .live-badge-live {
+    color: var(--status-correct);
+  }
+  .live-badge-ht {
+    color: var(--status-pending);
+  }
+
+  .score-cell {
+    flex-shrink: 0;
+    width: var(--pgrid-col-w);
+    box-sizing: border-box;
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid var(--border-alt);
+    border-right: 1px solid var(--border-alt);
+    background: #181b20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    position: relative;
+  }
+  .cell-score {
+    font-weight: 600;
+    color: #fff;
+  }
+  .score-cell.pred-wrong .cell-score {
+    color: #adb5bd;
+    font-weight: 400;
+  }
+  .score-cell.pred-correct .cell-score {
+    color: var(--toast-text);
+  }
+  .score-cell.pred-exact .cell-score {
+    color: #ffd166;
+    font-weight: 700;
+  }
+  .cell-empty {
+    color: #5a626c;
+  }
+  .cell-icon {
+    margin-left: 0.3rem;
+  }
+  .clock-icon {
+    color: var(--status-hidden);
+  }
+
+  @media (min-width: 768px) {
+    .pgrid-outer {
+      --pgrid-col-w: 5rem;
+    }
+    .fixture-teams {
+      font-size: 0.82rem;
+    }
+  }
+
+</style>
