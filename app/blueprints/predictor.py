@@ -60,6 +60,7 @@ def _build_rows(fixtures):
             )
             named = result["shares"][:-1]
             best = model.best_named_index(result["raw_named"])
+            result["band"] = model.conviction_band(result["side"], result["p_home"], result["p_away"])
             row["prediction"] = result
             row["best"] = best
             row["cells"] = [
@@ -145,10 +146,23 @@ def fixture_detail(fixture_id):
         .order_by(PredictorOdds.fetched_at.desc(), PredictorOdds.id.desc())
         .first()
     )
+    conviction = None
+    if snapshot is not None:
+        result = model.predict(
+            snapshot.home_odds, snapshot.draw_odds, snapshot.away_odds,
+            snapshot.over25_odds, snapshot.under25_odds,
+        )
+        side_probability = result["p_home"] if result["side"] == model.SIDE_HOME else result["p_away"]
+        conviction = {
+            "band": model.conviction_band(result["side"], result["p_home"], result["p_away"]),
+            "side": result["side"],
+            "percent": round(side_probability * 100),
+        }
     return render_template(
         "predictor/fixture.html",
         fixture=fixture,
         snapshot=snapshot,
+        conviction=conviction,
         back_gameweek_id=fixture.gameweek_id,
     )
 

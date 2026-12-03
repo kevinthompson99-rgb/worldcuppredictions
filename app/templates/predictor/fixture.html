@@ -14,6 +14,9 @@
   {% if snapshot is none %}
     <p class="predictor-detail-muted">Odds not yet available.</p>
   {% else %}
+    {% if conviction %}
+    <p class="predictor-conviction">{{ conviction.band | capitalize }} conviction: <span class="predictor-detail-side conv-{{ conviction.band }}">{{ conviction.side }}</span> {{ conviction.percent }}%</p>
+    {% endif %}
     <dl class="predictor-detail-list">
       <div class="predictor-detail-row"><dt>Home Win</dt><dd>{{ '%.2f' | format(snapshot.home_odds) }}</dd></div>
       <div class="predictor-detail-row"><dt>Draw</dt><dd>{{ '%.2f' | format(snapshot.draw_odds) }}</dd></div>
@@ -69,6 +72,12 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
+  .predictor-conviction { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+  .predictor-detail-side { font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* Conviction colour for the HW/AW label. Colour only; font is untouched. */
+  .predictor-detail-side.conv-strong { color: #ff6b6b; }
+  .predictor-detail-side.conv-medium { color: #e8590c; }
+  .predictor-detail-side.conv-light { color: var(--toast-text); }
   .predictor-detail-muted { color: var(--text-muted); font-size: 0.85rem; }
 </style>
 {% endblock %}

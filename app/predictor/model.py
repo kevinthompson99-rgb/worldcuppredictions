@@ -23,6 +23,13 @@ SIDE_AWAY = "AW"
 # Fixed Dixon-Coles low-score correlation constant.
 RHO = -0.04
 
+# Conviction bands, by the normalised win probability of the predicted side.
+CONVICTION_STRONG = 0.65  # this or above
+CONVICTION_MEDIUM = 0.50  # this up to, but not including, CONVICTION_STRONG
+BAND_STRONG = "strong"
+BAND_MEDIUM = "medium"
+BAND_LIGHT = "light"
+
 MAX_GOALS = 10
 LAM_MIN = 0.05
 LAM_MAX = 6.0
@@ -102,6 +109,16 @@ def round_to_100(values):
 def scoreline_headings():
     """Column headings in step with SCORELINES, e.g. '1-0 / 0-1', then 'Other'."""
     return [f"{h}-{a} / {a}-{h}" for h, a in SCORELINES] + [OTHER_LABEL]
+
+
+def conviction_band(side, p_home, p_away):
+    """Band name for the predicted side's win probability: strong, medium or light."""
+    probability = p_home if side == SIDE_HOME else p_away
+    if probability >= CONVICTION_STRONG:
+        return BAND_STRONG
+    if probability >= CONVICTION_MEDIUM:
+        return BAND_MEDIUM
+    return BAND_LIGHT
 
 
 def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None):

@@ -89,7 +89,7 @@
         <div class="pgrid-body-row">
           {% if row.prediction %}
             <div class="score-cell predictor-cell">
-              <span class="predictor-pct predictor-side">{{ row.prediction.side }}</span>
+              <span class="predictor-pct predictor-side conv-{{ row.prediction.band }}">{{ row.prediction.side }}</span>
             </div>
             {% for cell in row.cells %}
             <div class="score-cell predictor-cell">
@@ -245,6 +245,10 @@
     font-variant-numeric: tabular-nums;
   }
   .predictor-side { font-weight: 700; }
+  /* Conviction colour for the HW/AW label. Colour only; font is untouched. */
+  .predictor-pct.conv-strong { color: #ff6b6b; }
+  .predictor-pct.conv-medium { color: #e8590c; }
+  .predictor-pct.conv-light { color: var(--toast-text); }
   .predictor-best { color: #ffd166; font-weight: 700; }
   .predictor-score {
     font-size: 0.68rem;
