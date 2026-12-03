@@ -19,7 +19,7 @@
       <p class="notifications-hint">
         Get a nudge 24 hours and 1 hour before predictions close, when a new gameweek opens, and when results are in.
       </p>
-      <button type="button" id="js-push-toggle" class="btn btn-accent btn-lg notifications-toggle">Enable match notifications</button>
+      <button type="button" id="js-push-toggle" class="btn btn-lg notifications-toggle" data-state="idle">Enable match notifications</button>
       <p id="js-push-error" class="notifications-error" hidden></p>
     </div>
   </div>
@@ -88,10 +88,19 @@
     return outputArray;
   }
 
-  function setButtonState(subscribed) {
-    toggleBtn.textContent = subscribed ? 'Disable notifications' : 'Enable match notifications';
-    toggleBtn.classList.toggle('btn-accent', !subscribed);
-    toggleBtn.classList.toggle('btn-outline-light', subscribed);
+  // One place decides how the button looks and reads. States: "idle" (enable), "enabled"
+  // (tap to disable) and "working" (request in flight, disabled). Every path ends in
+  // settle(), so the button can never be left disabled or in a stale look.
+  function setState(state) {
+    toggleBtn.dataset.state = state;
+    toggleBtn.disabled = state === 'working';
+    toggleBtn.textContent = state === 'working' ? 'Working\u2026'
+      : state === 'enabled' ? 'Disable notifications' : 'Enable match notifications';
+  }
+
+  function settle() {
+    setState(localStorage.getItem('push_subscribed') === '1' ? 'enabled' : 'idle');
+    toggleBtn.blur(); // drop iOS's sticky focus so no pressed look lingers
   }
 
   function postJSON(url, body) {
@@ -113,84 +122,58 @@
   }
 
   controlsEl.hidden = false;
-  setButtonState(localStorage.getItem('push_subscribed') === '1');
+  settle();
 
   if (!VAPID_PUBLIC_KEY) {
     showError('Setup', 'Push isn\'t configured on the server yet (missing VAPID public key)');
     toggleBtn.disabled = true;
   }
 
-  toggleBtn.addEventListener('click', function () {
-    clearError();
-    var subscribed = localStorage.getItem('push_subscribed') === '1';
-    toggleBtn.disabled = true;
+  async function disable() {
+    var reg = await navigator.serviceWorker.ready;
+    var sub = await reg.pushManager.getSubscription();
+    var endpoint = sub ? sub.endpoint : null;
+    if (sub) { await sub.unsubscribe(); }
+    await postJSON('/push/unsubscribe', { endpoint: endpoint });
+    localStorage.setItem('push_subscribed', '0');
+  }
 
-    if (subscribed) {
-      navigator.serviceWorker.ready
-        .then(function (reg) { return reg.pushManager.getSubscription(); })
-        .then(function (sub) {
-          var endpoint = sub ? sub.endpoint : null;
-          var unsub = sub ? sub.unsubscribe() : Promise.resolve();
-          return unsub.then(function () { return postJSON('/push/unsubscribe', { endpoint: endpoint }); });
-        })
-        .then(function () {
-          localStorage.setItem('push_subscribed', '0');
-          setButtonState(false);
-        })
-        .catch(function (err) {
-          // Leave the state as-is on failure so the user can retry.
-          showError('Unsubscribe failed', err);
-        })
-        .then(function () { toggleBtn.disabled = false; });
+  async function enable() {
+    var permission = await Notification.requestPermission();
+    console.log('[push] permission result:', permission);
+    if (permission === 'denied') {
+      controlsEl.hidden = true;
+      deniedEl.hidden = false;
       return;
     }
-
-    console.log('[push] requesting notification permission...');
-    Notification.requestPermission().then(function (permission) {
-      console.log('[push] permission result:', permission);
-      if (permission !== 'granted') {
-        toggleBtn.disabled = false;
-        if (permission === 'denied') {
-          controlsEl.hidden = true;
-          deniedEl.hidden = false;
-        } else {
-          showError('Permission not granted', 'Notification.requestPermission() returned "' + permission + '"');
-        }
-        return;
-      }
-
-      navigator.serviceWorker.ready
-        .then(function (reg) {
-          console.log('[push] service worker ready, subscribing...');
-          return reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-          });
-        })
-        .then(function (sub) {
-          console.log('[push] subscribed, posting to server:', sub.endpoint);
-          var raw = sub.toJSON();
-          return postJSON('/push/subscribe', {
-            endpoint: raw.endpoint,
-            p256dh: raw.keys.p256dh,
-            auth: raw.keys.auth
-          }).then(function (resp) {
-            if (!resp.ok) {
-              throw new Error('Server returned ' + resp.status);
-            }
-          });
-        })
-        .then(function () {
-          console.log('[push] subscribe complete');
-          localStorage.setItem('push_subscribed', '1');
-          setButtonState(true);
-        })
-        .catch(function (err) {
-          // Subscription failed - leave the button in its unsubscribed state.
-          showError('Subscribe failed', err);
-        })
-        .then(function () { toggleBtn.disabled = false; });
+    if (permission !== 'granted') {
+      showError('Permission not granted', 'Notification.requestPermission() returned "' + permission + '"');
+      return;
+    }
+    var reg = await navigator.serviceWorker.ready;
+    var sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
     });
+    var raw = sub.toJSON();
+    var resp = await postJSON('/push/subscribe', { endpoint: raw.endpoint, p256dh: raw.keys.p256dh, auth: raw.keys.auth });
+    if (!resp.ok) { throw new Error('Server returned ' + resp.status); }
+    localStorage.setItem('push_subscribed', '1');
+  }
+
+  toggleBtn.addEventListener('click', async function () {
+    clearError();
+    var subscribed = localStorage.getItem('push_subscribed') === '1';
+    setState('working');
+    try {
+      if (subscribed) { await disable(); } else { await enable(); }
+    } catch (err) {
+      // Leave the stored state as it was so the user can retry.
+      showError(subscribed ? 'Unsubscribe failed' : 'Subscribe failed', err);
+    } finally {
+      // Success, denial, dismissal or error: always restore the final look immediately.
+      settle();
+    }
   });
 })();
 </script>
@@ -241,28 +224,62 @@
     border-radius: 0.6rem;
     padding: 1rem;
   }
-  .notifications-toggle {
+  /* The enable/disable button. Colours come from one set of variables per state, and
+     Bootstrap's hover/active/focus variables are pinned to the same values, so a touch
+     never flips the button to Bootstrap's white outline-light look. A fill on hover is
+     applied only where a real pointer exists. */
+  .btn.notifications-toggle {
     width: 100%;
     max-width: 24rem;
     display: block;
     margin: 0 auto;
-    border-color: #ffd166;
-    color: #ffd166;
-    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    --nt-color: var(--status-hidden);
+    --nt-border: var(--status-hidden);
+    --nt-bg: transparent;
+    --bs-btn-color: var(--nt-color);
+    --bs-btn-bg: var(--nt-bg);
+    --bs-btn-border-color: var(--nt-border);
+    --bs-btn-hover-color: var(--nt-color);
+    --bs-btn-hover-bg: var(--nt-bg);
+    --bs-btn-hover-border-color: var(--nt-border);
+    --bs-btn-active-color: var(--nt-color);
+    --bs-btn-active-bg: var(--nt-bg);
+    --bs-btn-active-border-color: var(--nt-border);
+    --bs-btn-disabled-color: var(--nt-color);
+    --bs-btn-disabled-bg: var(--nt-bg);
+    --bs-btn-disabled-border-color: var(--nt-border);
+    --bs-btn-focus-shadow-rgb: 0, 0, 0;
+    color: var(--nt-color);
+    background-color: var(--nt-bg);
+    border-color: var(--nt-border);
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   }
-  .notifications-toggle.btn-accent {
-    background: transparent;
-    border-color: #ffd166;
-    color: #ffd166;
+  .btn.notifications-toggle[data-state="enabled"] {
+    --nt-color: var(--highlight);
+    --nt-border: var(--text-muted);
   }
-  .notifications-toggle.btn-accent:hover,
-  .notifications-toggle.btn-accent:focus {
-    background: #ffd166;
-    color: #12130f;
+  .btn.notifications-toggle[data-state="working"],
+  .btn.notifications-toggle:disabled {
+    opacity: 0.6;
   }
-  .notifications-toggle.btn-outline-light {
-    border-color: #6c757d;
-    color: #e9ecef;
+  .btn.notifications-toggle:active:not(:disabled) {
+    background-color: var(--panel-alt);
+  }
+  .btn.notifications-toggle:focus,
+  .btn.notifications-toggle:focus-visible {
+    box-shadow: none;
+    outline: none;
+  }
+  @media (hover: hover) {
+    .btn.notifications-toggle[data-state="idle"]:hover:not(:disabled) {
+      background-color: var(--status-hidden);
+      color: var(--bg);
+    }
+    .btn.notifications-toggle[data-state="enabled"]:hover:not(:disabled) {
+      background-color: var(--panel-alt);
+    }
   }
 </style>
 {% endblock %}
