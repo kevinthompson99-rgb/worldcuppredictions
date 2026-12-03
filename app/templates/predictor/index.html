@@ -77,7 +77,7 @@
           <div class="fixture-teams js-fixture-teams">
             <img src="{{ fx.home_crest_url }}" alt="" class="team-crest"> {{ fx.home_short_name or fx.home_team }} <span class="vs">v</span> {{ fx.away_short_name or fx.away_team }} <img src="{{ fx.away_crest_url }}" alt="" class="team-crest">
           </div>
-          <div class="fixture-meta js-fixture-meta">{{ fx.kickoff_at | london('%a %d %b, %H:%M %Z') }}</div>
+          <div class="fixture-meta js-fixture-meta">{% if row.meta.tag %}<span class="js-ko-tag" data-odd="{{ 1 if row.meta.odd else 0 }}">{{ row.meta.tag }}&nbsp;&nbsp;</span>{% endif %}<span class="js-odds">{{ row.meta.odds }}</span></div>
         </div>
         {% endfor %}
       </div>
@@ -115,6 +115,28 @@
 {% include "predictor/_grid_css.html" %}
 <script>
 (function () {
+  // Fit rule for the line under each fixture. Try "tag + odds" on one row; if any line is
+  // clipped, drop the kick-off tag from normal fixtures and keep it for odd kick-offs; if an
+  // odd one still does not fit, move its tag to its own row under the odds. Same font throughout.
+  function clipped(meta) { return meta.scrollWidth > meta.clientWidth + 1; }
+  function fit() {
+    var metas = Array.prototype.slice.call(document.querySelectorAll('.js-fixture-meta'));
+    if (!metas.some(clipped)) { return; }
+    metas.forEach(function (meta) {
+      var tag = meta.querySelector('.js-ko-tag');
+      if (tag && tag.dataset.odd !== '1') { tag.style.display = 'none'; }
+    });
+    metas.forEach(function (meta) {
+      var tag = meta.querySelector('.js-ko-tag');
+      if (tag && tag.dataset.odd === '1' && clipped(meta)) {
+        tag.style.display = 'block';
+        meta.appendChild(tag);
+      }
+    });
+    window.dispatchEvent(new Event('resize'));
+  }
+  requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(fit, 150); }); });
+
   var select = document.getElementById('js-gameweek-select');
   if (select) {
     select.addEventListener('change', function () { window.location.href = select.value; });

@@ -20,6 +20,7 @@ from app.models import (
     PredictorOdds,
 )
 from app.predictor import model, odds_api
+from app.time_utils import to_london
 
 bp = Blueprint("predictor", __name__, url_prefix="/admin/predictor")
 
@@ -48,12 +49,46 @@ def _default_gameweek():
     )
 
 
+NBSP = "\u00a0"
+# "full": every fixture shows "Sat 15:00  HW 1.80  D 3.20  AW 5.00".
+# "odd_only": odds only, with the kick-off tag in front only when the fixture's day and
+# time differ from the most common day and time in its gameweek.
+META_LAYOUT = "full"
+
+
+def _kickoff_tag(fixture):
+    return to_london(fixture.kickoff_at, "%a %H:%M")
+
+
+def _meta_line(fixture, snap, common_tag):
+    """What sits under a fixture on the Predictor grid: the bookmaker odds, plus a kick-off tag.
+
+    Returns {"tag", "odds", "odd"}. `odd` marks a kick-off that differs from the gameweek's
+    most common day and time. With META_LAYOUT "full" the tag is always rendered; the page
+    script drops the tags (keeping the odd ones) if a line would not fit on one row.
+    """
+    values = (
+        (snap.home_odds, snap.draw_odds, snap.away_odds) if snap is not None else (None, None, None)
+    )
+    if all(v is None for v in values):
+        return {"tag": "", "odds": "Odds not yet available", "odd": False}
+    fmt = lambda v: "\u2013" if v is None else f"{v:.2f}"
+    odds = (NBSP * 2).join(f"{label} {fmt(v)}" for label, v in zip(("HW", "D", "AW"), values))
+    tag = _kickoff_tag(fixture)
+    odd = tag != common_tag
+    show_tag = META_LAYOUT == "full" or odd
+    return {"tag": tag if show_tag else "", "odds": odds, "odd": odd}
+
+
 def _build_rows(fixtures):
+    tags = [_kickoff_tag(f) for f in fixtures]
+    common_tag = max(set(tags), key=tags.count) if tags else None
     snapshots = odds_api.latest_snapshots([f.id for f in fixtures])
     rows = []
     for fixture in fixtures:
         snap = snapshots.get(fixture.id)
-        row = {"fixture": fixture, "snapshot": snap, "prediction": None, "cells": [], "best": None}
+        row = {"fixture": fixture, "snapshot": snap, "prediction": None, "cells": [], "best": None,
+               "meta": _meta_line(fixture, snap, common_tag)}
         if snap is not None:
             result = model.predict(
                 snap.home_odds, snap.draw_odds, snap.away_odds, snap.over25_odds, snap.under25_odds
@@ -172,6 +207,7 @@ def fixture_detail(fixture_id):
         "predictor/fixture.html",
         fixture=fixture,
         snapshot=snapshot,
+        kickoff=to_london(fixture.kickoff_at, "%a %d %b, %H:%M %Z"),
         conviction=conviction,
         back_gameweek_id=fixture.gameweek_id,
     )
