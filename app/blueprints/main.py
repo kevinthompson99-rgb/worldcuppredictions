@@ -458,6 +458,7 @@ def notification_settings():
     return render_template(
         "main/notifications.html",
         vapid_public_key=os.environ.get("VAPID_PUBLIC_KEY", ""),
+        push_diag=push_diag_enabled(),
     )
 
 
@@ -490,6 +491,34 @@ def push_subscribe():
     subscription.auth = auth
     db.session.commit()
     return jsonify(status="subscribed")
+
+
+def push_diag_enabled():
+    """TEMP diagnostic: on everywhere except the production Railway service."""
+    return not os.environ.get("RAILWAY_SERVICE_NAME", "").endswith("-prod")
+
+
+@bp.route("/push/diag", methods=["POST"])
+@login_required
+def push_diag():
+    """TEMP diagnostic ("Check subscription" on the settings page): compare the subscription
+    the phone holds with the stored row. Returns match flags, lengths and the row id only;
+    never a key value or an endpoint."""
+    if not push_diag_enabled():
+        abort(404)
+    data = request.get_json(silent=True) or {}
+    keys = data.get("keys") or {}
+    posted_p256dh = keys.get("p256dh") or ""
+    posted_auth = keys.get("auth") or ""
+    row = PushSubscription.query.filter_by(endpoint=data.get("endpoint") or "").first()
+    return jsonify(
+        found=row is not None,
+        row_id=row.id if row else None,
+        p256dh_match=bool(row) and row.p256dh == posted_p256dh,
+        auth_match=bool(row) and row.auth == posted_auth,
+        posted_lengths={"p256dh": len(posted_p256dh), "auth": len(posted_auth)},
+        stored_lengths={"p256dh": len(row.p256dh), "auth": len(row.auth)} if row else None,
+    )
 
 
 @bp.route("/push/unsubscribe", methods=["POST"])
