@@ -1,0 +1,192 @@
+{# Frozen-pane layout + touch scroll script copied from main/players.html. #}
+<script>
+(function () {
+  var outer     = document.getElementById('pgrid-outer');
+  var corner    = document.getElementById('pgrid-corner');
+  var topWrap   = document.getElementById('pgrid-top');
+  var topInner  = document.getElementById('pgrid-top-inner');
+  var leftWrap  = document.getElementById('pgrid-left');
+  var leftInner = document.getElementById('pgrid-left-inner');
+  var body      = document.getElementById('pgrid-body');
+  var bodyInner = document.getElementById('pgrid-body-inner');
+
+  if (!outer || !corner || !topWrap || !leftWrap || !body || !bodyInner) { return; }
+
+  // --- Shared scroll state ---
+  var scrollX = 0, scrollY = 0, maxScrollX = 0, maxScrollY = 0;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function updateTransforms() {
+    topInner.style.transform  = 'translateX(-' + scrollX + 'px)';
+    leftInner.style.transform = 'translateY(-' + scrollY + 'px)';
+    bodyInner.style.transform = 'translate(-' + scrollX + 'px, -' + scrollY + 'px)';
+  }
+
+  // --- Layout: measure corner, position all four panels, sync row heights ---
+  function layout() {
+    var cw = corner.offsetWidth;
+    var ch = corner.offsetHeight;
+
+    topWrap.style.left   = cw + 'px';
+    topWrap.style.height = ch + 'px';
+    leftWrap.style.top   = ch + 'px';
+    body.style.top       = ch + 'px';
+    body.style.left      = cw + 'px';
+
+    var fixCells = leftInner.children;
+    var bodyRows = bodyInner.children;
+    var i, n = Math.min(fixCells.length, bodyRows.length);
+    for (i = 0; i < n; i++) {
+      fixCells[i].style.height = '';
+      bodyRows[i].style.height = '';
+    }
+
+    // Stretch rows to fill the available height (device/safe-area-agnostic - this
+    // measures the real laid-out space rather than assuming a screen size), so the
+    // standard 10-fixture gameweek reaches the bottom of the screen with no gap and
+    // no scroll, on any device. Never shrinks below each row's natural content height
+    // (falls back to scrolling if there are ever too many fixtures to fit), and caps
+    // growth at 2.5x natural so a sparsely-populated gameweek (e.g. most fixtures
+    // postponed) doesn't stretch rows to a silly height.
+    var naturalRowHeight = 0;
+    for (i = 0; i < n; i++) {
+      naturalRowHeight = Math.max(naturalRowHeight, fixCells[i].offsetHeight, bodyRows[i].offsetHeight);
+    }
+    var rh = naturalRowHeight;
+    if (n > 0 && naturalRowHeight > 0) {
+      var idealRowHeight = leftWrap.clientHeight / n;
+      rh = Math.min(Math.max(idealRowHeight, naturalRowHeight), naturalRowHeight * 2.5);
+    }
+    for (i = 0; i < n; i++) {
+      fixCells[i].style.height = rh + 'px';
+      bodyRows[i].style.height = rh + 'px';
+    }
+
+    // Recompute scroll bounds and re-apply (clamps if container shrank)
+    maxScrollX = Math.max(0, topInner.scrollWidth - topWrap.offsetWidth);
+    maxScrollY = Math.max(0, leftInner.scrollHeight - leftWrap.offsetHeight);
+    scrollX = clamp(scrollX, 0, maxScrollX);
+    scrollY = clamp(scrollY, 0, maxScrollY);
+    updateTransforms();
+
+    outer.style.visibility = 'visible';
+  }
+
+  // --- Inertia / momentum ---
+  var inertiaDx = 0, inertiaDy = 0, inertiaRaf = null;
+
+  function applyInertia() {
+    inertiaDx *= 0.97;
+    inertiaDy *= 0.97;
+    var doneX = Math.abs(inertiaDx) < 0.5;
+    var doneY = Math.abs(inertiaDy) < 0.5;
+    if (doneX) { inertiaDx = 0; }
+    if (doneY) { inertiaDy = 0; }
+    if (doneX && doneY) { inertiaRaf = null; return; }
+    scrollX = clamp(scrollX + inertiaDx, 0, maxScrollX);
+    scrollY = clamp(scrollY + inertiaDy, 0, maxScrollY);
+    updateTransforms();
+    inertiaRaf = requestAnimationFrame(applyInertia);
+  }
+
+  function stopInertia() {
+    if (inertiaRaf) { cancelAnimationFrame(inertiaRaf); inertiaRaf = null; }
+    inertiaDx = 0; inertiaDy = 0;
+  }
+
+  // --- Touch scroll factory ---
+  // axis 'x': tracks horizontal drag, moves scrollX + topInner + bodyInner
+  // axis 'y': tracks vertical drag, moves scrollY + leftInner + bodyInner
+  function attachTouchScroll(el, axis) {
+    var startCoord = 0, startScroll = 0;
+    var lastCoord = 0, lastTime = 0, vel = 0;
+
+    el.addEventListener('touchstart', function (e) {
+      stopInertia();
+      var t = e.touches[0];
+      startCoord  = axis === 'x' ? t.clientX : t.clientY;
+      startScroll = axis === 'x' ? scrollX : scrollY;
+      lastCoord   = startCoord;
+      lastTime    = Date.now();
+      vel         = 0;
+    }, { passive: true });
+
+    el.addEventListener('touchmove', function (e) {
+      var t     = e.touches[0];
+      var coord = axis === 'x' ? t.clientX : t.clientY;
+      var now   = Date.now();
+      var dt    = now - lastTime;
+      if (dt > 0) { vel = (lastCoord - coord) / dt; } // px/ms, positive = scroll forward
+      lastCoord = coord;
+      lastTime  = now;
+      var delta = startCoord - coord;
+      if (axis === 'x') {
+        scrollX = clamp(startScroll + delta, 0, maxScrollX);
+      } else {
+        scrollY = clamp(startScroll + delta, 0, maxScrollY);
+      }
+      updateTransforms();
+    }, { passive: true });
+
+    el.addEventListener('touchend', function () {
+      // vel is px/ms → multiply by ~16 to get px/frame at 60fps
+      if (axis === 'x') { inertiaDx = vel * 16; } else { inertiaDy = vel * 16; }
+      if (Math.abs(inertiaDx) > 0.5 || Math.abs(inertiaDy) > 0.5) {
+        inertiaRaf = requestAnimationFrame(applyInertia);
+      }
+    }, { passive: true });
+
+    el.addEventListener('touchcancel', function () { vel = 0; }, { passive: true });
+  }
+
+  // pgrid-top drags horizontally; pgrid-left drags vertically
+  // pgrid-body drags in both axes so touching anywhere in the predictions pane works
+  attachTouchScroll(topWrap,  'x');
+  attachTouchScroll(leftWrap, 'y');
+  attachTouchScroll(body,     'x');
+  attachTouchScroll(body,     'y');
+
+  // --- Init + resize ---
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      var fixCells = leftInner.querySelectorAll('.pgrid-fixture-cell');
+      var maxW = 0;
+      for (var i = 0; i < fixCells.length; i++) {
+        var teamsEl = fixCells[i].querySelector('.fixture-teams');
+        if (!teamsEl) { continue; }
+        var cs = getComputedStyle(fixCells[i]);
+        var w = teamsEl.scrollWidth + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+        if (w > maxW) { maxW = w; }
+      }
+      if (maxW > 0) {
+        outer.style.setProperty('--pgrid-fix-w', (maxW + 8) + 'px');
+      }
+
+      layout();
+
+      // Fallback: if the corner measured zero size on first pass (layout not
+      // yet settled), retry shortly after.
+      if (corner.offsetWidth === 0 || corner.offsetHeight === 0) {
+        setTimeout(layout, 100);
+      }
+
+      // Re-layout whenever the outer container changes size (dvh reflow on iOS)
+      var resizePending = false;
+      function onResize() {
+        if (resizePending) { return; }
+        resizePending = true;
+        requestAnimationFrame(function () { resizePending = false; layout(); });
+      }
+      window.addEventListener('resize', onResize, { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onResize, { passive: true });
+      }
+      // ResizeObserver fires whenever pgrid-outer itself changes size (most reliable on iOS)
+      if (window.ResizeObserver) {
+        new ResizeObserver(onResize).observe(outer);
+      }
+    });
+  });
+})();
+</script>

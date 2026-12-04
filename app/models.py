@@ -360,3 +360,27 @@ class Notification(db.Model):
 
     def __repr__(self):
         return f"<Notification id={self.id} user={self.user_id} {self.title!r}>"
+
+
+class PredictorOdds(db.Model):
+    """One bookmaker-odds snapshot for a fixture, written by each Predictor refresh
+    (see app/predictor/odds_api.py). Every snapshot is kept; the Predictor page always
+    reads the latest one per fixture. Odds are decimal, averaged across bookmakers.
+    """
+
+    __tablename__ = "predictor_odds"
+
+    id = db.Column(db.Integer, primary_key=True)
+    fixture_id = db.Column(db.Integer, db.ForeignKey("fixtures.id"), nullable=False, index=True)
+    fetched_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    home_odds = db.Column(db.Float, nullable=False)
+    draw_odds = db.Column(db.Float, nullable=False)
+    away_odds = db.Column(db.Float, nullable=False)
+    over25_odds = db.Column(db.Float, nullable=True)
+    under25_odds = db.Column(db.Float, nullable=True)
+    bookmaker_count = db.Column(db.Integer, nullable=False, default=0)
+
+    fixture = db.relationship("Fixture", backref=db.backref("predictor_odds", lazy="dynamic"))
+
+    def __repr__(self):
+        return f"<PredictorOdds fixture={self.fixture_id} @ {self.fetched_at}>"

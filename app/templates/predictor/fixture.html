@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Predictor odds{% endblock %}
+{% block body_class %}predictor-detail-body{% endblock %}
+{% block content %}
+<div class="predictor-detail">
+  <a href="{{ url_for('predictor.index', gameweek_id=back_gameweek_id) if back_gameweek_id else url_for('predictor.index') }}" class="predictor-detail-back">&larr; Predictor</a>
+
+  <h1 class="predictor-detail-title">
+    <img src="{{ fixture.home_crest_url }}" alt="" class="predictor-detail-crest"> {{ fixture.home_short_name or fixture.home_team }}
+    <span class="predictor-detail-vs">v</span>
+    {{ fixture.away_short_name or fixture.away_team }} <img src="{{ fixture.away_crest_url }}" alt="" class="predictor-detail-crest">
+  </h1>
+  <p class="predictor-detail-muted predictor-detail-kickoff">{{ kickoff }}</p>
+
+  {% if snapshot is none %}
+    <p class="predictor-detail-muted">Odds not yet available.</p>
+  {% else %}
+    {% if conviction %}
+    {% if conviction.band == 'draw' %}
+    <p class="predictor-conviction"><span class="predictor-detail-side conv-draw">Draw watch</span>: leaning {{ conviction.side }} {{ conviction.percent }}%, draw {{ conviction.draw_percent }}%</p>
+    {% else %}
+    <p class="predictor-conviction">{{ conviction.band | capitalize }} conviction: <span class="predictor-detail-side conv-{{ conviction.band }}">{{ conviction.side }}</span> {{ conviction.percent }}%</p>
+    {% endif %}
+    {% endif %}
+    <dl class="predictor-detail-list">
+      <div class="predictor-detail-row"><dt>Home Win</dt><dd>{{ '%.2f' | format(snapshot.home_odds) }}</dd></div>
+      <div class="predictor-detail-row"><dt>Draw</dt><dd>{{ '%.2f' | format(snapshot.draw_odds) }}</dd></div>
+      <div class="predictor-detail-row"><dt>Away Win</dt><dd>{{ '%.2f' | format(snapshot.away_odds) }}</dd></div>
+    </dl>
+    <dl class="predictor-detail-list">
+      <div class="predictor-detail-row"><dt>Bookmakers</dt><dd>{{ snapshot.bookmaker_count }}</dd></div>
+      <div class="predictor-detail-row"><dt>Snapshot</dt><dd>{{ snapshot.fetched_at | london('%a %d %b, %H:%M %Z') }}</dd></div>
+    </dl>
+  {% endif %}
+</div>
+
+<style>
+  body.predictor-detail-body { background-color: var(--bg); }
+  body.predictor-detail-body .navbar,
+  body.predictor-detail-body footer { background-color: var(--bg) !important; }
+  .predictor-detail { color: #e9ecef; max-width: 28rem; margin: 0 auto; }
+  .predictor-detail-back {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.85rem;
+  }
+  .predictor-detail-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #fff;
+    margin: 0 0 0.25rem;
+  }
+  .predictor-detail-crest { height: 1.25rem; width: 1.25rem; object-fit: contain; vertical-align: -0.25rem; }
+  .predictor-detail-vs { color: var(--text-muted); font-weight: 400; }
+  .predictor-detail-list {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    margin: 0 0 0.75rem;
+    padding: 0.25rem 1rem;
+  }
+  .predictor-detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0.5rem 0;
+    font-size: 0.85rem;
+  }
+  .predictor-detail-row + .predictor-detail-row { border-top: 1px solid var(--border-alt); }
+  .predictor-detail-row dt { font-weight: 400; color: var(--text-muted); }
+  .predictor-detail-row dd {
+    margin: 0;
+    font-weight: 700;
+    color: var(--toast-text);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .predictor-conviction { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+  .predictor-detail-side { font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* Conviction colour for the HW/AW label. Colour only; font is untouched. */
+  .predictor-detail-side.conv-strong { color: #ff6b6b; }
+  .predictor-detail-side.conv-medium { color: #4dabf7; }
+  .predictor-detail-side.conv-light { color: var(--toast-text); }
+  .predictor-detail-side.conv-draw { color: #ced4da; }
+  .predictor-detail-kickoff { margin: 0 0 1rem; }
+  .predictor-detail-muted { color: var(--text-muted); font-size: 0.85rem; }
+</style>
+{% endblock %}

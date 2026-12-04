@@ -30,6 +30,7 @@
 
 <div class="login-splash" id="login-splash" aria-hidden="true">
   <div class="login-splash-content">
+    {% if show_xmas_tree %}{% include "auth/_xmas_tree.html" %}{% endif %}
     <span class="login-splash-logo">LEPREM</span>
     <span class="login-splash-subtitle">Premier League Predictions</span>
   </div>

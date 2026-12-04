@@ -1,0 +1,52 @@
+{# Temporary festive decoration for the post-login splash (login.html).
+   Self-contained: markup + styles live here only. Shown while `show_xmas_tree` is true
+   (see inject_xmas_tree in app/__init__.py and XMAS_TREE_* in config.py). To remove for
+   good, delete this file and its {% include %} line in login.html. #}
+<div class="xmas-tree" aria-hidden="true">
+  <svg viewBox="0 0 120 140" width="96" height="112" xmlns="http://www.w3.org/2000/svg">
+    <polygon class="xmas-star" points="60,4 64.7,15.5 77,16.2 67.5,24 70.6,36 60,29.4 49.4,36 52.5,24 43,16.2 55.3,15.5"/>
+    <polygon class="xmas-tier" points="60,26 84,62 36,62"/>
+    <polygon class="xmas-tier" points="60,44 94,90 26,90"/>
+    <polygon class="xmas-tier" points="60,66 106,120 14,120"/>
+    <rect class="xmas-trunk" x="52" y="120" width="16" height="14" rx="2"/>
+    <circle class="xmas-light" cx="54" cy="54" r="3"/>
+    <circle class="xmas-light" cx="70" cy="76" r="3"/>
+    <circle class="xmas-light" cx="44" cy="82" r="3"/>
+    <circle class="xmas-light" cx="60" cy="98" r="3"/>
+    <circle class="xmas-light" cx="82" cy="108" r="3"/>
+    <circle class="xmas-light" cx="36" cy="112" r="3"/>
+  </svg>
+</div>
+
+<style>
+  /* Rides on the existing splash fade/scale (it sits inside .login-splash-content), then
+     the star and baubles twinkle while the splash holds. */
+  .xmas-tree {
+    margin-bottom: 1rem;
+  }
+  .xmas-tier { fill: var(--accent); }
+  .xmas-trunk { fill: #6b4a2b; }
+  .xmas-star {
+    fill: #ffd43b;
+    transform-origin: 60px 20px;
+    animation: xmas-star-pulse 1.5s ease-in-out infinite;
+  }
+  .xmas-light {
+    fill: var(--highlight);
+    animation: xmas-twinkle 1.2s ease-in-out infinite;
+  }
+  .xmas-light:nth-of-type(2n) { fill: var(--status-wrong); animation-delay: -0.4s; }
+  .xmas-light:nth-of-type(3n) { fill: #ffd43b; animation-delay: -0.8s; }
+
+  @keyframes xmas-twinkle {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.25; }
+  }
+  @keyframes xmas-star-pulse {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.15); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .xmas-star, .xmas-light { animation: none; }
+  }
+</style>

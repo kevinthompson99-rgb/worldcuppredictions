@@ -70,11 +70,13 @@ def create_app(config_class=Config):
     from app.blueprints.auth import bp as auth_bp
     from app.blueprints.main import bp as main_bp
     from app.blueprints.predictions import bp as predictions_bp
+    from app.blueprints.predictor import bp as predictor_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(predictions_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(predictor_bp)
 
     register_cli(app)
     register_template_helpers(app)
@@ -387,6 +389,17 @@ def register_template_helpers(app):
     @app.context_processor
     def inject_now():
         return {"current_year": datetime.utcnow().year, "app_version": app.config["APP_VERSION"]}
+
+    @app.context_processor
+    def inject_xmas_tree():
+        # Temporary festive splash decoration. To remove: delete this, app/seasonal.py,
+        # the XMAS_TREE_* config values and auth/_xmas_tree.html (+ its include).
+        from app.seasonal import xmas_tree_showing
+        from app.time_utils import LONDON
+
+        return {"show_xmas_tree": xmas_tree_showing(
+            datetime.now(LONDON).date(), app.config["XMAS_TREE_ENABLED"], app.config["XMAS_TREE_UNTIL"]
+        )}
 
     @app.template_filter("gbp")
     def format_gbp(amount, signed=False):
