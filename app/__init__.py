@@ -390,6 +390,17 @@ def register_template_helpers(app):
     def inject_now():
         return {"current_year": datetime.utcnow().year, "app_version": app.config["APP_VERSION"]}
 
+    @app.context_processor
+    def inject_xmas_tree():
+        # Temporary festive splash decoration. To remove: delete this, app/seasonal.py,
+        # the XMAS_TREE_* config values and auth/_xmas_tree.html (+ its include).
+        from app.seasonal import xmas_tree_showing
+        from app.time_utils import LONDON
+
+        return {"show_xmas_tree": xmas_tree_showing(
+            datetime.now(LONDON).date(), app.config["XMAS_TREE_ENABLED"], app.config["XMAS_TREE_UNTIL"]
+        )}
+
     @app.template_filter("gbp")
     def format_gbp(amount, signed=False):
         """Render a Decimal/£ amount as e.g. '£5.00' or, when `signed`, '+£5.00'/'-£5.00'."""

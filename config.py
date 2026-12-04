@@ -76,6 +76,12 @@ class Config:
     DAILY_SYNC_HOUR_UTC = 6
     DAILY_SYNC_MINUTE_UTC = 0
 
+    # Seasonal Christmas tree on the post-login splash (app/templates/auth/_xmas_tree.html).
+    # Shows from 1 Dec up to and including XMAS_TREE_UNTIL, then hides itself - no
+    # deploy needed. Set XMAS_TREE_ENABLED=false to switch it off early.
+    XMAS_TREE_ENABLED = os.environ.get("XMAS_TREE_ENABLED", "true").lower() == "true"
+    XMAS_TREE_UNTIL = os.environ.get("XMAS_TREE_UNTIL", "2027-01-06")
+
     # Set to "false" to disable the background scheduler entirely (e.g. for one-off scripts/tests).
     ENABLE_SCHEDULER = os.environ.get("ENABLE_SCHEDULER", "true").lower() == "true"
 
