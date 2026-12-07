@@ -168,8 +168,13 @@ first refresh after a restart. The key is never logged or put in error text.
 3. Build an independent Poisson scoreline grid (0–10 goals) with a Dixon-Coles correction,
    `RHO = -0.04`.
 4. Predicted side = home if P(home) ≥ P(away), else away. Never a draw.
-5. Report shares for 1-0, 2-0, 2-1, 3-0, 3-1, 4-0 (mirrored for an away pick) plus
-   "Other". The **gold** scoreline is the highest share (unrounded).
+5. Report the **absolute probability** of 1-0, 2-0, 2-1, 3-0, 3-1, 4-0 (mirrored for an
+   away pick): the chance of exactly that final score, i.e. its share of the predicted
+   side's wins times P(that side wins). "Other" is the rest (other scores, draws, the other
+   side winning), so the row totals 100% (largest-remainder rounding). The **gold**
+   scoreline is the highest probability (unrounded); ranking by share-of-side-wins gives the
+   same order, so picks are unaffected. (Before Dec 2026 the page showed the share-of-side-
+   wins numbers, which read about 1.8x too high, e.g. gold 20% was really ~11%.)
 
 **Conviction bands** (win probability of the predicted side): Strong ≥ 65% (red), Medium
 50–65% (blue), Light < 50% (green). Constants `CONVICTION_STRONG`, `CONVICTION_MEDIUM`.

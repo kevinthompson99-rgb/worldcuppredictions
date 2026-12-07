@@ -1,8 +1,9 @@
 """Scoreline probability model. Pure Python, no Flask imports.
 
 Turns bookmaker decimal odds into expected goals for each side, builds a Dixon-Coles
-corrected scoreline grid, and reports how likely each common scoreline is given the
-predicted winner.
+corrected scoreline grid, and reports the absolute probability of each common scoreline
+(the chance of exactly that score, not a share of the predicted side's wins). The pick is
+ranked on the share within the predicted side's wins, which gives the same order.
 """
 
 import math
@@ -171,8 +172,14 @@ def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None
         denominator = p_away
         cells = [(a, h) for h, a in SCORELINES]
 
+    # Ranking basis: each scoreline as a share of the predicted side's wins. The gold pick
+    # and the paste use this, and it is left exactly as it was.
     named = [float(grid[h, a]) / denominator for h, a in cells]
-    shares = named + [max(0.0, 1.0 - sum(named))]
+    # What is displayed: the absolute chance of that exact score (share x P(side wins)).
+    # "Other" is everything else (other scores, draws, the other side winning), so the row
+    # still totals 100%.
+    absolute = [float(grid[h, a]) for h, a in cells]
+    shares = absolute + [max(0.0, 1.0 - sum(absolute))]
     labels = [f"{h}-{a}" for h, a in cells] + [OTHER_LABEL]
 
     return {
@@ -183,9 +190,11 @@ def predict(home_odds, draw_odds, away_odds, over25_odds=None, under25_odds=None
         "lam_h": lam_h,
         "lam_a": lam_a,
         "shares": list(zip(labels, round_to_100(shares))),
-        # Unrounded named-scoreline probabilities (conditional on the side) and the
+        # Unrounded named-scoreline probabilities conditional on the side winning (used
+        # only to pick the gold scoreline), the unrounded absolute probabilities, and the
         # (home, away) goals each one stands for, in SCORELINES order.
         "raw_named": named,
+        "raw_absolute": absolute,
         "scorelines": cells,
     }
 
