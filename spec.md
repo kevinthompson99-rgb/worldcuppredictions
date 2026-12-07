@@ -252,7 +252,6 @@ the Christmas tree.
 
 - Added: push notifications and inbox, permutation alerts, Results and Stats tabs, the
   Predictor, Christmas tree, dev/main environment split, `ODDS_API_KEY` and VAPID vars.
-- Fixed: the old spec listed `/admin/` Bootstrap-only styling and omitted `/admin/push/test`,
-  scheduler notify jobs and the extra models. The old "Deployment" text was right that
-  Railway skips `release:`, and is kept.
+- Still valid and kept: stack, scoring, lifecycle, sync rules, finance, and the note that Railway skips `release:`.
+- Corrected: the deployment section now names the two services' branches and the fact that code is identical on both; the config table gained the new vars.
 - Old line "`/leaderboard` = pot standings + season table" is now four tabs.
