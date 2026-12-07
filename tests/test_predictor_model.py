@@ -60,3 +60,37 @@ def test_even_match_picks_a_side_ignoring_draw():
     result = predict(2.6, 3.2, 2.6)
     assert result["side"] == "HW"  # equal probabilities: home preferred
     assert sum(pct for _, pct in result["shares"]) == 100
+
+
+def test_shares_are_absolute_probabilities():
+    """Each named share is the chance of that exact score, not a share of the side's wins."""
+    result = predict(**ODDS)
+    side_win = result["p_home"]  # HW here
+    for (label, pct), raw, cond in zip(result["shares"][:-1], result["raw_absolute"], result["raw_named"]):
+        assert raw == pytest.approx(cond * side_win)
+        assert abs(pct - raw * 100) <= 1.0  # largest-remainder rounding moves by < 1 point
+    named_total = sum(result["raw_absolute"])
+    assert named_total < side_win  # strictly less than the side's win probability
+    assert result["shares"][-1][1] == pytest.approx((1 - named_total) * 100, abs=1.0)
+
+
+def test_absolute_shares_smaller_than_conditional():
+    result = predict(2.1, 3.4, 3.6, 2.0, 1.85)
+    assert max(p for _, p in result["shares"][:-1]) < 24  # was 24 as a share of the side's wins
+    assert result["shares"][-1][1] > 16  # Other grew (was 16)
+
+
+def test_picks_unchanged_by_absolute_percentages():
+    """Frozen picks from before the change (share-of-side-wins) over a grid of odds."""
+    import json
+    from pathlib import Path
+
+    rows = json.loads((Path(__file__).parent / "data" / "predictor_picks_before_absolute_pct.json").read_text())
+    assert len(rows) == 224
+    for h, d, a, pick, side in rows:
+        result = predict(h, d, a, 2.0, 1.85)
+        assert list(model.proposed_score(result)) == pick, (h, d, a)
+        assert result["side"] == side
+        # gold cell is the same scoreline, and is also the largest absolute value
+        best = model.best_named_index(result["raw_named"])
+        assert best == max(range(len(result["raw_absolute"])), key=lambda i: (result["raw_absolute"][i], -i))
