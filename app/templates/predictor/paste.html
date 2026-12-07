@@ -26,7 +26,7 @@
         <div class="paste-fixture">{{ fx.home_short_name or fx.home_team }} <span class="paste-vs">v</span> {{ fx.away_short_name or fx.away_team }}</div>
         {% if e.proposed %}
           <div class="paste-detail">
-            <span>Proposed <strong class="paste-score">{{ e.proposed[0] }}-{{ e.proposed[1] }}</strong> <span class="paste-pct">({{ e.pct }}%)</span></span>
+            <span>Proposed <strong class="paste-score">{{ e.proposed[0] }}-{{ e.proposed[1] }}</strong> <span class="paste-pct">({{ e.pct }}% chance)</span></span>
             <span>Current <strong>{% if e.existing %}{{ e.existing.predicted_home }}-{{ e.existing.predicted_away }}{% else %}none{% endif %}</strong></span>
           </div>
           <div class="paste-action">
