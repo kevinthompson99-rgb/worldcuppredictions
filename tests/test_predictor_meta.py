@@ -74,3 +74,15 @@ def test_players_home_grid_still_shows_date_and_time(env):  # noqa: F811
     html = _login(app, "admin").get("/players").get_data(as_text=True)
     assert "Sat 12 Dec, 15:00 GMT" in html
     assert "HW 1.80" not in html
+
+
+def test_grid_has_no_explainer_line_and_detail_page_carries_it(env):  # noqa: F811
+    app, ids = env
+    _setup(app, ids, [SAT, SAT, SAT])
+    client = _login(app, "admin")
+    grid = client.get("/admin/predictor/").get_data(as_text=True)
+    assert "chance of that exact final score" not in grid
+    assert "js-ko-tag" in grid
+    assert "tag.style.display" not in grid  # the old script that dropped kick-off tags is gone
+    detail = client.get(f"/admin/predictor/fixture/{ids['fixtures'][0]}").get_data(as_text=True)
+    assert "chance of that exact final score" in detail

@@ -153,11 +153,15 @@
       var fixCells = leftInner.querySelectorAll('.pgrid-fixture-cell');
       var maxW = 0;
       for (var i = 0; i < fixCells.length; i++) {
-        var teamsEl = fixCells[i].querySelector('.fixture-teams');
-        if (!teamsEl) { continue; }
         var cs = getComputedStyle(fixCells[i]);
-        var w = teamsEl.scrollWidth + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-        if (w > maxW) { maxW = w; }
+        var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+        // The column fits the widest of the team line and the line under it (odds / kick-off),
+        // so neither is ever clipped.
+        var lines = fixCells[i].querySelectorAll('.fixture-teams, .fixture-meta');
+        for (var j = 0; j < lines.length; j++) {
+          var w = lines[j].scrollWidth + pad;
+          if (w > maxW) { maxW = w; }
+        }
       }
       if (maxW > 0) {
         outer.style.setProperty('--pgrid-fix-w', (maxW + 8) + 'px');
