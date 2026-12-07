@@ -31,6 +31,7 @@
       <div class="predictor-detail-row"><dt>Bookmakers</dt><dd>{{ snapshot.bookmaker_count }}</dd></div>
       <div class="predictor-detail-row"><dt>Snapshot</dt><dd>{{ snapshot.fetched_at | london('%a %d %b, %H:%M %Z') }}</dd></div>
     </dl>
+    <p class="predictor-detail-muted predictor-detail-note">On the Predictor grid, each percentage is the chance of that exact final score. "Other" is every other score, including draws and the other side winning.</p>
   {% endif %}
 </div>
 
@@ -85,6 +86,7 @@
   .predictor-detail-side.conv-light { color: var(--toast-text); }
   .predictor-detail-side.conv-draw { color: #ced4da; }
   .predictor-detail-kickoff { margin: 0 0 1rem; }
+  .predictor-detail-muted.predictor-detail-note { margin-top: 1rem; font-size: 0.78rem; }
   .predictor-detail-muted { color: var(--text-muted); font-size: 0.85rem; }
 </style>
 {% endblock %}
