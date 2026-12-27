@@ -6,7 +6,7 @@ from flask_login import current_user, login_required
 
 from app.admin_utils import admin_required
 from app.extensions import db
-from app.finance import all_gameweeks_financial_summary, set_gameweek_stake
+from app.finance import all_gameweeks_financial_summary, is_opted_in, set_gameweek_stake
 from app.forms import AdminCreateUserForm, AdminEditUserForm, CSRFForm
 from app.gameweek_helpers import get_active_gameweek, get_draft_gameweek, get_draft_gameweeks
 from app.leaderboards import gameweek_leaderboard
@@ -16,6 +16,7 @@ from app.models import (
     GAMEWEEK_STATUS_DRAFT,
     Fixture,
     Gameweek,
+    GameweekEntry,
     Prediction,
     PollLog,
     User,
@@ -478,6 +479,23 @@ def edit_user_predictions(user_id):
             else:
                 prediction.predicted_home = home
                 prediction.predicted_away = away
+        # Optionally put the player in this gameweek's pot. Needed for a late entrant: only
+        # opted-in users appear in the players grid and the pot standings, and the player
+        # can't opt in themselves once the gameweek has locked.
+        if request.form.get("opted_in"):
+            entry = GameweekEntry.query.filter_by(user_id=user.id, gameweek_id=gameweek.id).first()
+            if entry is None:
+                db.session.add(GameweekEntry(user_id=user.id, gameweek_id=gameweek.id, opted_in=True))
+            elif not entry.opted_in:
+                entry.opted_in = True
+        elif request.form.get("opted_in_present") and is_opted_in(user, gameweek):
+            GameweekEntry.query.filter_by(user_id=user.id, gameweek_id=gameweek.id).first().opted_in = False
+
+        # Score straight away against any fixture that already has a score, so a late
+        # entry shows its points immediately instead of waiting for the next sync.
+        db.session.flush()
+        for fixture in fixtures:
+            score_fixture(fixture)
         db.session.commit()
         flash(f"Predictions updated for {user.display_name}.", "success")
         return redirect(url_for("admin.edit_user_predictions", user_id=user_id))
@@ -489,6 +507,7 @@ def edit_user_predictions(user_id):
         gameweek=gameweek,
         fixtures=fixtures,
         predictions=predictions,
+        opted_in=is_opted_in(user, gameweek),
         form=CSRFForm(),
     )
 
